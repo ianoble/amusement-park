@@ -71,6 +71,9 @@ const closedTags = computed(() =>
 const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
 	Lake: { fill: '#2b6f9e', label: 'Lake', hint: 'Water rides beside it gain 1 rating' },
+	Fountain: { fill: '#2b6f9e', label: 'Fountain', hint: 'Water rides beside it gain 1 rating' },
+	Building: { fill: '#475569', label: 'Building', hint: 'Rides beside it earn $1 more on a preview day' },
+	Ridge: { fill: '#6b7280', label: 'Ridge', hint: 'Thrill rides beside it gain 1 rating. Every ride completely behind it gains 1 too' },
 	Rocks: { fill: '#6b7280', label: 'Rocks', hint: 'Thrill rides beside them gain 1 rating' },
 	Security: { fill: '#b45309', label: 'Security', hint: 'Family rides beside it gain 1 rating' },
 	Restrooms: { fill: '#e2e8f0', label: 'Restrooms', hint: 'Rides beside them earn $1 more on a preview day' },
@@ -79,8 +82,11 @@ const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string 
 const map = computed(() => mapOf(props.player));
 /** Pond, lake and rocks have one label over their widest row; the rest fit on their own squares. */
 const landmarks = computed(() => map.value.landmarks.map((l) => ({ ...l, ...LANDMARK_LOOK[l.name], spot: labelSpot(l.cells) })));
-/** Right-hand end of the "Locked" label, clear of any landmark in the corner. */
-const lockedLabel = computed(() => COLS - 0.08 - (landmarkAt(props.player).has(cellKey(locked.value - 1, COLS - 1)) ? 1 : 0));
+/** Right-hand end of the "Locked" label, clear of any landmark or circle in the corner. */
+const lockedLabel = computed(() => {
+	const corner = cellKey(locked.value - 1, COLS - 1);
+	return COLS - 0.08 - (landmarkAt(props.player).has(corner) || map.value.circles.some((c) => cellKey(...c.cell) === corner) ? 1 : 0);
+});
 const ferry = computed(() => ferryRuns(props.player));
 /** Docks nothing has covered yet. */
 const docks = computed(() => (map.value.docks ?? []).filter((d) => ![...props.player.paths, ...props.player.rides.flatMap((r) => r.cells)].some((c) => cellKey(...c) === cellKey(...d))));

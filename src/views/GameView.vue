@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, NEW_RIDES, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells } from '../logic/park';
+import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
@@ -369,6 +369,18 @@ onUnmounted(() => {
 							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="!me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
 								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk, 1 stall, 1 path piece or {{ CONFIG.demolishLoose }} loose squares</span>
 							</button>
+							<div v-if="wornRide(me)" class="col-span-3 rounded-lg border border-sky-700 px-3 py-2 text-sm">
+								<strong class="block">{{ OLD_RIDE.worn }}</strong>
+								<span class="text-xs text-slate-400">Choose one, once. Or leave it running as it is</span>
+								<div class="mt-1 grid grid-cols-2 gap-2">
+									<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'restoreOldRide', []) !== true" @click="move('restoreOldRide')">
+										<strong class="block">Restore it</strong><span class="text-xs text-slate-400">{{ OLD_RIDE.restoreWeeks }} wk, ${{ OLD_RIDE.restoreCost }}. {{ RIDES[OLD_RIDE.restored].seats }} seats, {{ RIDES[OLD_RIDE.restored].rating }} rating</span>
+									</button>
+									<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'tearDownOldRide', []) !== true" @click="move('tearDownOldRide')">
+										<strong class="block">Tear it down</strong><span class="text-xs text-slate-400">{{ OLD_RIDE.tearDownWeeks }} wk. Clears the land</span>
+									</button>
+								</div>
+							</div>
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="block">Advertise</strong>
 								<span v-if="isWinter(G)" class="text-xs text-slate-400">Not in winter</span>

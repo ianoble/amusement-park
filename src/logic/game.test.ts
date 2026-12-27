@@ -654,4 +654,52 @@ describe('choosing maps', () => {
 		g.must('1', 'keepVision', g.p('1').visionsDealt[0], 'Two Gates');
 		expect([seen(), g.p('1').cash, g.G().log.filter((l) => l.text.includes('map')).length]).toEqual(['Lakeside', 9, 2]);
 	});
+	/** Everyone on the Old Fairground, at the start of spring. */
+	const fairground = () => {
+		const g = newGame('fair', 2, true, true);
+		for (const s of actors(g.G())) g.must(s, 'keepVision', g.p(s).visionsDealt[0], 'Old Fairground');
+		return g;
+	};
+	it('puts down the old fairground only once everyone has chosen', () => {
+		const g = newGame('fair', 2, true, true);
+		g.must('0', 'keepVision', g.p('0').visionsDealt[0], 'Old Fairground');
+		expect([g.p('0').rides, g.p('0').paths]).toEqual([[], []]);
+		g.must('1', 'keepVision', g.p('1').visionsDealt[0], 'Hillside');
+		expect([g.p('0').cash, g.p('0').rides[0].open, g.p('0').paths.length]).toEqual([6, true, 4]);
+		expect([g.p('1').cash, g.p('1').rides.length, g.p('1').paths.length]).toEqual([9, 0, 0]);
+	});
+	it('restores the old ride once, for $5 and 2 weeks', () => {
+		const g = fairground();
+		const s = g.cur();
+		g.must(s, 'restoreOldRide');
+		expect(g.p(s)).toMatchObject({ cash: 1, week: 2, rating: 3 });
+		expect(checkMove(g.G(), g.other(s), 'restoreOldRide', [])).toBe(true);
+		g.must(g.other(s), 'rest');
+		expect(g.act(s, 'restoreOldRide')).toBe(false);
+		expect(g.act(s, 'tearDownOldRide')).toBe(false);
+	});
+	it("won't restore past the end of the season, or without the money", () => {
+		const g = fairground();
+		const s = g.cur();
+		g.tweak((G) => void (G.players[s].cash = 4));
+		expect(checkMove(g.G(), s, 'restoreOldRide', [])).toMatch(/costs/);
+		g.tweak((G) => {
+			G.players[s].cash = 9;
+			for (const p of Object.values(G.players)) p.week = 12;
+		});
+		expect(checkMove(g.G(), g.cur(), 'restoreOldRide', [])).toMatch(/end of the season/);
+	});
+	it('tears the old ride down for the land and the circle under it', () => {
+		const g = fairground();
+		const s = g.cur();
+		g.must(s, 'tearDownOldRide');
+		expect(g.p(s)).toMatchObject({ cash: 6, week: 1, rides: [] });
+		g.must(g.other(s), 'rest');
+		g.must(s, 'build', 'Teacups', { row: 5, col: 4, rotation: 0, flipped: false });
+		expect(g.p(s).cash).toBe(7);
+	});
+	it("isn't there on any other map", () => {
+		const g = newGame('plain');
+		for (const m of ['restoreOldRide', 'tearDownOldRide']) expect(g.act(g.cur(), m)).toBe(false);
+	});
 });

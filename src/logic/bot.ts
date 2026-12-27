@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove, isWinter, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -15,6 +15,12 @@ const PLANS_TRIED = 15;
 
 /** Last season in which it's worth heading for a dock or the other gate. */
 const SPECIAL_BY = 2;
+
+/** Rides to open before heading for the high ground. Rushing there costs too much. */
+const RIDES_BEFORE_RIDGE = 2;
+
+/** First season to restore the old ride in, once money is less tight. */
+const RESTORE_FROM = 3;
 
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
@@ -116,10 +122,13 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 		...['XX', 'X'].flatMap((shape) => orientations([shape]).map((o) => ({ name: null, ...o }))),
 	];
 	// Head for a dock, or for the gate that isn't joined up yet.
-	const { docks = [], gates } = mapOf(p);
+	const { docks = [], gates, highGround } = mapOf(p);
 	const goals = ferryRuns(p) ? [] : docks.filter((c) => !taken.has(cellKey(...c)));
 	const unjoined = gates.length > 1 && !p.linked ? gates.filter((g) => !g.some((c) => connected.has(cellKey(...c)))) : [];
 	if (unjoined.length === 1) goals.push(...unjoined[0]);
+	// Or for the ground just behind a gap in the ridge.
+	if (highGround && ![...connected].some((k) => Number(k.split(',')[0]) < highGround.ridge))
+		for (let c = 0; c < CONFIG.gridCols; c++) if (![highGround.ridge, highGround.ridge - 1].some((r) => taken.has(cellKey(r, c)))) goals.push([highGround.ridge - 1, c]);
 	const away = (cells: Cell[]) => (goals.length ? Math.min(...cells.flatMap(([r, c]) => goals.map(([y, x]) => Math.abs(r - y) + Math.abs(c - x)))) : 0);
 	const start = away(p.paths.length ? p.paths.filter((c) => connected.has(cellKey(...c))) : gates[0]);
 	const out: PathPlan[] = [];
@@ -154,7 +163,9 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 	if (best && countGuests(me.line) < Math.min(CONFIG.lineLimit, openSeats(me)) && ok(advertise)) return advertise;
 
 	// The map's special rule pays best early, once there's a ride to earn with.
-	if (G.quarter <= SPECIAL_BY && me.rides.length) {
+	const restore: BotMove = { move: 'restoreOldRide', args: [] };
+	if (G.quarter >= RESTORE_FROM && wornRide(me) && ok(restore)) return restore;
+	if (G.quarter <= SPECIAL_BY && me.rides.length >= (mapOf(me).highGround ? RIDES_BEFORE_RIDGE : 1)) {
 		const plan = pathPlans(G, me, rand).find((x) => x.closer);
 		if (plan) return lay(plan);
 	}

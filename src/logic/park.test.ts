@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { USED_RIDES } from '../data/gameConfig';
 import { MAPS, type MapId } from '../data/gameConfig';
-import { checkCells, ferryRuns, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
+import { checkCells, checkPath, checkRide, ferryRuns, startPark, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
 import { park } from './testUtils';
 import type { Cell } from './types';
 
@@ -178,6 +178,32 @@ describe('optional maps', () => {
 		p.paths.push([5, 9]);
 		refreshPark(p);
 		expect(p.rating).toBe(3);
+	});
+	it('the high ground gains 1 rating for rides completely behind the ridge', () => {
+		const path: [number, number][] = [[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [5, 2], [4, 2]];
+		const p = park(path, [['Gardens', 2, 0], ['Snack Stand', 3, 3], ['Drop Tower', 5, 3]], 'Hillside');
+		// The Drop Tower only gets the rocks, and a stall gets nothing.
+		expect(p.rides.map((r) => [r.open, r.rating])).toEqual([[true, 5], [false, 0], [true, 3]]);
+		// In the gap itself isn't behind it.
+		expect(park([[5, 2], ...path.slice(0, 5)], [['Observation Tower', 4, 2]], 'Hillside').rides[0].rating).toBe(4);
+		// The ridge is one landmark, even across a gap.
+		expect(park(path.slice(0, 4), [['Pirate Ship', 5, 1]], 'Hillside').rides[0].rating).toBe(3);
+		// Only partly behind it doesn't count: a Monorail through the gap.
+		expect(park([[9, 3]], [['Monorail', 2, 2, 1]], 'Hillside').rides[0].rating).toBe(5);
+	});
+	it('city crowds pay for each building touched, and the fountain is water', () => {
+		const p = park([[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [5, 2]], [['Lazy River', 2, 2]], 'City Block');
+		expect([p.rides[0].open, p.rides[0].income, p.rides[0].rating]).toEqual([true, 5, 3]);
+	});
+	it('the old fairground starts with an open ride over a hidden circle', () => {
+		const p = park([], [], 'Old Fairground');
+		startPark(p);
+		expect(p.rides.map((r) => [r.ride, r.open, r.income, r.rating])).toEqual([['Old Helter Skelter', true, 2, 0]]);
+		expect(checkPath(p, [[6, 3]])).toBe(true);
+		expect(checkCells(p, [[5, 5]])).not.toBe(true);
+		// A used ride can replace it, and gains the circle underneath.
+		expect(checkRide(p, 'Antique Carousel', [[5, 4], [5, 5], [6, 4], [6, 5]])).toBe(true);
+		expect(newCircles(p, [[5, 5]])).toEqual([{ cell: [5, 5], cash: 5 }]);
 	});
 	it('never covers a whole gate', () => {
 		expect(checkCells(park([], [['Snack Stand', 5, 9]], 'Two Gates'), [[6, 9]])).toMatch(/whole gate/);

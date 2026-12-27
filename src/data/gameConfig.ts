@@ -124,11 +124,18 @@ export interface Circle {
 	skip?: number;
 }
 
-export type MapId = 'Standard' | 'Lakeside' | 'Two Gates';
+export type MapId = 'Standard' | 'City Block' | 'Two Gates' | 'Hillside' | 'Lakeside' | 'Old Fairground';
+
+/** The ride that comes with the Old Fairground. Restoring it turns it into another ride. */
+export const OLD_RIDE = { worn: 'Old Helter Skelter', restored: 'Helter Skelter', restoreWeeks: 2, restoreCost: 5, tearDownWeeks: 1 };
+
+export const MAX_COMPLEXITY = 4;
 
 export interface ParkMap {
 	/** Its special rule, if it has one. */
 	text: string;
+	/** How much there is to learn and plan, from 1 to MAX_COMPLEXITY. */
+	complexity: number;
 	cash: number;
 	landmarks: Landmark[];
 	circles: Circle[];
@@ -138,11 +145,17 @@ export interface ParkMap {
 	docks?: [number, number][];
 	/** Rating for joining all the gates with one path, once. */
 	street?: number;
+	/** Open rides with every square behind this row gain rating. */
+	highGround?: { ridge: number; rating: number };
+	/** Loose paths and the old ride already there when the game starts. */
+	start?: { paths: [number, number][]; ride: [number, number][] };
 }
 
+/** Simplest first. */
 export const MAPS: Record<MapId, ParkMap> = {
 	Standard: {
 		text: '',
+		complexity: 1,
 		cash: CONFIG.startingCash,
 		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
 		landmarks: [
@@ -164,8 +177,79 @@ export const MAPS: Record<MapId, ParkMap> = {
 			{ cell: [0, 8], guests: 2 },
 		],
 	},
+	'City Block': {
+		text: 'City Crowds: on a preview day, each open ride earns $1 more for every building it touches.',
+		complexity: 2,
+		cash: 9,
+		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
+		landmarks: [
+			{ name: 'Building', cells: [[2, 0], [2, 1], [3, 0], [3, 1]], previewCash: 1 },
+			{ name: 'Building', cells: [[2, 6], [2, 7], [2, 8]], previewCash: 1 },
+			{ name: 'Building', cells: [[7, 0], [7, 1], [8, 0], [8, 1]], previewCash: 1 },
+			{ name: 'Building', cells: [[6, 8], [6, 9], [7, 8], [7, 9]], previewCash: 1 },
+			{ name: 'Fountain', cells: [[5, 4], [5, 5]], boosts: 'Water' },
+			{ name: 'Restrooms', cells: [[4, 9], [5, 9]], previewCash: 1 },
+			{ name: 'Security', cells: [[9, 9]], boosts: 'Family' },
+			{ name: 'Tree', cells: [[1, 4]] },
+		],
+		circles: [
+			{ cell: [5, 0], guests: 1 },
+			{ cell: [3, 4], cash: 2 },
+			{ cell: [8, 7], cash: 2 },
+			{ cell: [2, 9], skip: 1 },
+			{ cell: [0, 2], cash: 5 },
+			{ cell: [0, 7], rating: 2 },
+		],
+	},
+	'Two Gates': {
+		text: 'Main Street: rides can connect to either gate. Join both gates with one unbroken path to gain 3 rating, once.',
+		complexity: 2,
+		cash: 9,
+		gates: [[[9, 2], [9, 3]], [[5, 9], [6, 9]]],
+		street: 3,
+		landmarks: [
+			{ name: 'Pond', cells: [[2, 0], [2, 1], [3, 0], [3, 1], [4, 0]], boosts: 'Water' },
+			{ name: 'Rocks', cells: [[7, 6], [8, 6], [8, 7]], boosts: 'Thrill' },
+			{ name: 'Security', cells: [[8, 0]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[2, 8], [2, 9]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 6]] },
+			{ name: 'Tree', cells: [[9, 5]] },
+		],
+		circles: [
+			{ cell: [9, 9], cash: 3 },
+			{ cell: [6, 0], skip: 1 },
+			{ cell: [2, 4], guests: 1 },
+			{ cell: [0, 2], cash: 5 },
+			{ cell: [0, 8], rating: 2 },
+		],
+	},
+	Hillside: {
+		text: 'High Ground: every open ride completely behind the ridge gains 1 rating. Only the two gaps lead there.',
+		complexity: 3,
+		cash: 9,
+		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
+		highGround: { ridge: 4, rating: 1 },
+		landmarks: [
+			{ name: 'Ridge', cells: [[4, 0], [4, 1], [4, 3], [4, 4], [4, 5], [4, 6], [4, 8], [4, 9]], boosts: 'Thrill' },
+			{ name: 'Pond', cells: [[8, 0], [9, 0], [9, 1]], boosts: 'Water' },
+			{ name: 'Security', cells: [[2, 9]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[9, 8], [9, 9]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 4]] },
+		],
+		circles: [
+			{ cell: [5, 0], cash: 2 },
+			{ cell: [6, 9], cash: 2 },
+			{ cell: [2, 0], guests: 1 },
+			{ cell: [3, 5], cash: 3 },
+			{ cell: [2, 6], skip: 1 },
+			{ cell: [0, 1], cash: 5 },
+			{ cell: [0, 5], rating: 2 },
+			{ cell: [0, 9], guests: 2 },
+		],
+	},
 	Lakeside: {
 		text: 'The Ferry: once a path from your gate covers a dock, the whole lake counts as path, so every ride on its shore is connected.',
+		complexity: 3,
 		cash: 9,
 		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
 		docks: [[5, 1], [3, 5]],
@@ -187,25 +271,29 @@ export const MAPS: Record<MapId, ParkMap> = {
 			{ cell: [0, 0], guests: 2 },
 		],
 	},
-	'Two Gates': {
-		text: 'Main Street: rides can connect to either gate. Join both gates with one unbroken path to gain 3 rating, once.',
-		cash: 9,
-		gates: [[[9, 2], [9, 3]], [[5, 9], [6, 9]]],
-		street: 3,
+	'Old Fairground': {
+		text: `The Old Helter Skelter: once, restore it ($${OLD_RIDE.restoreCost}, ${OLD_RIDE.restoreWeeks} weeks) for 2 seats and 3 rating, or tear it down (${OLD_RIDE.tearDownWeeks} week) to clear the land and uncover a $5 circle.`,
+		complexity: 4,
+		cash: 6,
+		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
+		start: { paths: [[9, 5], [8, 5], [8, 4], [7, 4]], ride: [[5, 4], [5, 5], [6, 4], [6, 5]] },
 		landmarks: [
-			{ name: 'Pond', cells: [[2, 0], [2, 1], [3, 0], [3, 1], [4, 0]], boosts: 'Water' },
-			{ name: 'Rocks', cells: [[7, 6], [8, 6], [8, 7]], boosts: 'Thrill' },
-			{ name: 'Security', cells: [[8, 0]], boosts: 'Family' },
-			{ name: 'Restrooms', cells: [[2, 8], [2, 9]], previewCash: 1 },
-			{ name: 'Tree', cells: [[1, 6]] },
-			{ name: 'Tree', cells: [[9, 5]] },
+			{ name: 'Pond', cells: [[2, 0], [3, 0], [3, 1], [4, 0]], boosts: 'Water' },
+			{ name: 'Rocks', cells: [[2, 8], [2, 9], [3, 9]], boosts: 'Thrill' },
+			{ name: 'Security', cells: [[9, 1]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[8, 9], [9, 9]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 3]] },
+			{ name: 'Tree', cells: [[6, 9]] },
 		],
 		circles: [
-			{ cell: [9, 9], cash: 3 },
-			{ cell: [6, 0], skip: 1 },
-			{ cell: [2, 4], guests: 1 },
-			{ cell: [0, 2], cash: 5 },
-			{ cell: [0, 8], rating: 2 },
+			// Under the old ride until it's gone.
+			{ cell: [5, 5], cash: 5 },
+			{ cell: [7, 1], cash: 2 },
+			{ cell: [2, 3], guests: 1 },
+			{ cell: [4, 8], skip: 1 },
+			{ cell: [1, 6], cash: 3 },
+			{ cell: [0, 1], cash: 5 },
+			{ cell: [0, 5], rating: 2 },
 		],
 	},
 };
@@ -349,4 +437,8 @@ export const RIDES: Record<string, RideDef> = Object.fromEntries([
 		{ name: r.name, type: r.type, shape: Array(r.size[0]).fill('X'.repeat(r.size[1])), weeks: r.weeks, cost: r.cost, minBid: 0, income: r.income, rating: r.rating, seats: r.seats, used: false },
 	]),
 	...USED_RIDES.map((r) => [r.name, { ...r, cost: 0, used: true }]),
+	...[
+		{ name: OLD_RIDE.worn, rating: 0, seats: 1 },
+		{ name: OLD_RIDE.restored, rating: 3, seats: 2 },
+	].map((r) => [r.name, { ...r, type: 'Family' as const, shape: ['XX', 'XX'], weeks: 0, cost: 0, minBid: 0, income: 2, used: false }]),
 ]);

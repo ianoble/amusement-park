@@ -1,9 +1,9 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, PATH_PIECES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId } from '../data/gameConfig';
+import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
-import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark } from './park';
+import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark, startPark, wornRide } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
@@ -90,7 +90,7 @@ export function qualifiedShows(G: ParkState, seat: string): string[] {
 }
 
 /** What a player can spend weeks on. */
-const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'layPiece', 'advertise', 'unlockRow', 'demolish', 'winterJob', 'rest'];
+const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'layPiece', 'advertise', 'unlockRow', 'demolish', 'restoreOldRide', 'tearDownOldRide', 'winterJob', 'rest'];
 
 const isGuestList = (x: unknown): x is GuestType[] => Array.isArray(x) && x.every((t) => GUEST_TYPES.includes(t as GuestType));
 const hasGuests = (p: PlayerState, list: GuestType[]) => GUEST_TYPES.every((t) => tally(list)[t] <= p.line[t]);
@@ -150,6 +150,15 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			if (name === 'layPaths' && cells.length > CONFIG.loosePerAction) return `At most ${CONFIG.loosePerAction} loose squares`;
 			if (new Set(cells.map((c) => cellKey(...c))).size !== cells.length) return 'Choose different squares';
 			return name === 'demolish' ? checkDemolish(me, cells) : checkPath(me, cells);
+		}
+		case 'restoreOldRide':
+			if (!wornRide(me)) return 'You have no old ride to restore';
+			if (me.week + OLD_RIDE.restoreWeeks > quarterLine(G)) return 'That runs past the end of the season';
+			return cash >= OLD_RIDE.restoreCost ? true : `Restoring it costs $${OLD_RIDE.restoreCost}`;
+		case 'tearDownOldRide': {
+			const old = wornRide(me);
+			if (!old) return 'You have no old ride to tear down';
+			return [me.staffed, me.extraSeat].includes(old.uid) ? "It has a winter job marker, so it can't be torn down" : true;
 		}
 		case 'rest':
 			return true;
@@ -695,6 +704,27 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'demolish', p.id, { cells, ...(stall ? { stall } : {}) });
 		afterAction(c);
 	},
+	restoreOldRide(c) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		p.cash = cashOf(p) - OLD_RIDE.restoreCost;
+		wornRide(p)!.ride = OLD_RIDE.restored;
+		refreshPark(p);
+		advance(G, p, OLD_RIDE.restoreWeeks);
+		log(G, p.id, `restored the ${OLD_RIDE.worn} for $${OLD_RIDE.restoreCost}`);
+		record(G, 'restoreOldRide', p.id);
+		afterAction(c);
+	},
+	tearDownOldRide(c) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		p.rides = p.rides.filter((r) => r !== wornRide(p));
+		refreshPark(p);
+		advance(G, p, OLD_RIDE.tearDownWeeks);
+		log(G, p.id, `tore down the ${OLD_RIDE.worn}`);
+		record(G, 'tearDownOldRide', p.id);
+		afterAction(c);
+	},
 	rest(c) {
 		const { G } = c;
 		const p = G.players[c.playerID];
@@ -765,6 +795,8 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt, map });
 		if (!actors(G).length) {
 			G.stage = 'play';
+			// Only now, so nobody can tell who chose what beforehand.
+			for (const o of Object.values(G.players)) startPark(o);
 			if (G.chooseMaps) for (const s of seats(G)) log(G, s, `builds on the ${G.players[s].map} map`);
 			log(G, null, 'Everyone has a secret vision. Spring begins.');
 		}
@@ -962,7 +994,7 @@ export const gameDef = defineGame<ParkState>({
 	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 to 5 players.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
-	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'Each player picks the Standard, Lakeside or Two Gates map. Best after a game or two on the standard map.', default: false }],
+	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'Each player picks one of six maps, rated 1 to 4 for complexity. Best after a game or two on the standard map.', default: false }],
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),
 	stripSecretInfo: stripSecrets,
 });

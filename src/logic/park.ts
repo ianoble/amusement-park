@@ -1,5 +1,5 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CONFIG, LANDMARK_RATING, MAPS, PATH_PIECES, RIDES, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
+import { CONFIG, LANDMARK_RATING, MAPS, OLD_RIDE, PATH_PIECES, RIDES, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
@@ -156,7 +156,7 @@ const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => e
 
 /** Recompute which rides are open, what each one pays, and the player's rating. Not for use once the Grand Opening starts. */
 export function refreshPark(p: PlayerState): void {
-	const { landmarks: marks, street } = mapOf(p);
+	const { landmarks: marks, street, highGround } = mapOf(p);
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
 	for (const r of p.rides) if (r.built) for (const cell of r.cells) owner.set(cellKey(...cell), r.uid);
@@ -169,7 +169,8 @@ export function refreshPark(p: PlayerState): void {
 		// Quirks look at any finished neighbour, open or not, and apply once.
 		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
 		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
-		r.rating = r.open ? def.rating + landmarks + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
+		const high = highGround && def.type !== 'Stall' && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
+		r.rating = r.open ? def.rating + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
@@ -183,6 +184,18 @@ export function refreshPark(p: PlayerState): void {
 	}
 	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.circleRating;
 }
+
+/** Put down whatever the player's map starts with. */
+export function startPark(p: PlayerState): void {
+	const { start } = mapOf(p);
+	if (!start) return;
+	p.paths = start.paths.map(([r, c]): Cell => [r, c]);
+	p.rides = [{ uid: 'old', ride: OLD_RIDE.worn, cells: start.ride.map(([r, c]): Cell => [r, c]), built: true, open: false, rating: 0, income: 0 }];
+	refreshPark(p);
+}
+
+/** The old ride, while there's still a choice to make about it. */
+export const wornRide = (p: Pick<PlayerState, 'rides'>) => p.rides.find((r) => r.ride === OLD_RIDE.worn);
 
 export function openRides(p: PlayerState, type: RideType): number {
 	return p.rides.filter((r) => r.open && RIDES[r.ride].type === type).length;
