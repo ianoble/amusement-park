@@ -228,6 +228,25 @@ describe('actions', () => {
 		expect(g.p(a).paths.map(String).sort()).toEqual(['8,3', '8,4', '8,5', '9,4']);
 		expect([g.G().pathShop, g.G().pathPile, g.p(a).week]).toEqual([['Bend', 'Straight', 'Bend'], ['Step'], 1]);
 	});
+	it('three matching path pieces go under the pile for three new ones', () => {
+		const g = newGame();
+		const a = g.cur();
+		const after = (pile: string[]) => {
+			g.tweak((G) => {
+				Object.assign(G.players[a], { paths: [], pathPieces: [], week: 0 });
+				G.players[g.other(a)].week = 12;
+				G.pathShop = ['Bend', 'Tee', 'Bend'];
+				G.pathPile = pile;
+			});
+			g.must(a, 'layPiece', 'Tee', at(8, 3));
+			return [g.G().pathShop, g.G().pathPile];
+		};
+		expect(after(['Step', 'Straight', 'Tee', 'Step', 'Bend'])).toEqual([['Step', 'Tee', 'Straight'], ['Bend', 'Bend', 'Bend', 'Step']]);
+		// Three more of the same come up, so it happens again.
+		expect(after(['Tee', 'Bend', 'Bend', 'Bend', 'Bend'])).toEqual([['Tee', 'Bend', 'Bend'], ['Bend', 'Bend', 'Bend', 'Bend']]);
+		// Nothing else is left to turn up.
+		expect(after(['Bend', 'Bend'])).toEqual([['Bend', 'Bend', 'Bend'], ['Bend']]);
+	});
 	it('no more than 4 path squares in a row, across or up and down', () => {
 		const g = newGame();
 		const a = g.cur();

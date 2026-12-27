@@ -590,6 +590,16 @@ function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: num
 	construct(G, p, uid, weeks);
 }
 
+/** Three matching pieces are no choice: they go under the pile for three new ones, as long as the pile holds another kind. */
+function refreshPathShop(G: ParkState) {
+	const kind = G.pathShop[0];
+	while (G.pathShop.length === CONFIG.piecesShown && G.pathShop.every((x) => x === kind) && G.pathPile.some((x) => x !== kind)) {
+		G.pathPile.unshift(...G.pathShop);
+		G.pathShop = G.pathPile.splice(-CONFIG.piecesShown).reverse();
+		log(G, null, `All three path pieces were a ${kind}, so three new ones came up.`);
+	}
+}
+
 function layPath({ G, playerID }: MoveCtx, cells: Cell[], text: string) {
 	const p = G.players[playerID];
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
@@ -650,6 +660,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		G.pathShop.splice(G.pathShop.indexOf(piece), 1, ...(next ? [next] : []));
 		G.players[c.playerID].pathPieces.push({ piece, cells });
 		layPath(c, cells, `laid a ${piece} path piece`);
+		refreshPathShop(G);
 		record(G, 'layPiece', c.playerID, { piece, cells, shop: [...G.pathShop] });
 		afterAction(c);
 	},
@@ -874,6 +885,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	revealLots(G, random);
 	G.pathPile = random.Shuffle(PATH_PIECES.flatMap((p) => Array<string>(p.copies).fill(p.name)));
 	G.pathShop = G.pathPile.splice(-CONFIG.piecesShown);
+	refreshPathShop(G);
 	log(G, firstPlayer, 'goes first');
 	record(G, 'setup', null, { players: numPlayers, dealer: G.dealer, firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: CONFIG });
 	return G;
