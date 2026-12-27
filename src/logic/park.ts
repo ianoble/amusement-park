@@ -1,5 +1,5 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CIRCLES, CONFIG, LANDMARKS, LANDMARK_RATING, RIDES, STALL_CASH, type Circle, type RideDef, type RideType } from '../data/gameConfig';
+import { CIRCLES, CONFIG, LANDMARKS, LANDMARK_RATING, PATH_PIECES, RIDES, STALL_CASH, type Circle, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
@@ -22,7 +22,12 @@ export function placedCells(ride: string, p: Placement): Cell[] {
 	return shapeCells(RIDES[ride].shape, p.rotation, p.flipped).map(([r, c]) => [r + p.row, c + p.col]);
 }
 
-type Park = Pick<PlayerState, 'rides' | 'paths' | 'lockedRows'>;
+export const pathPiece = (name: string) => PATH_PIECES.find((p) => p.name === name);
+export function pieceCells(name: string, p: Placement): Cell[] {
+	return shapeCells(pathPiece(name)!.shape, p.rotation, p.flipped).map(([r, c]) => [r + p.row, c + p.col]);
+}
+
+type Park = Pick<PlayerState, 'rides' | 'paths' | 'pathPieces' | 'lockedRows'>;
 
 export const lockedRows = (park: Park) => park.lockedRows;
 
@@ -61,6 +66,16 @@ export function checkCells(park: Park, cells: Cell[], path = false): true | stri
 		if (covered.length >= CONFIG.gateCols.length) return 'That would cover the whole gate. Leave a square for a path';
 	}
 	return true;
+}
+
+/** true, or why path can't be laid on these squares. */
+export function checkPath(park: Park, cells: Cell[]): true | string {
+	const fits = checkCells(park, cells, true);
+	if (fits !== true) return fits;
+	const path = new Set([...park.paths, ...cells].map((c) => cellKey(...c)));
+	const run = (r: number, c: number, dr: number, dc: number): number => (path.has(cellKey(r, c)) ? 1 + run(r + dr, c + dc, dr, dc) : 0);
+	const long = cells.some(([r, c]) => run(r, c, 1, 0) + run(r - 1, c, -1, 0) > CONFIG.maxPathRun || run(r, c, 0, 1) + run(r, c - 1, 0, -1) > CONFIG.maxPathRun);
+	return long ? `No more than ${CONFIG.maxPathRun} path squares in a row` : true;
 }
 
 export const isGate = (r: number, c: number) => r === CONFIG.gridRows - 1 && CONFIG.gateCols.includes(c);
@@ -133,7 +148,7 @@ export function openRides(p: PlayerState, type: RideType): number {
 	return p.rides.filter((r) => r.open && RIDES[r.ride].type === type).length;
 }
 
-/** true, or why these squares can't be demolished: one whole stall, or a few path squares. */
+/** true, or why these squares can't be demolished: one whole stall, one whole path piece, or a few loose squares. */
 export function checkDemolish(park: Park, cells: Cell[]): true | string {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	const ride = park.rides.find((r) => r.cells.some((c) => keys.has(cellKey(...c))));
@@ -143,13 +158,16 @@ export function checkDemolish(park: Park, cells: Cell[]): true | string {
 	}
 	const paths = new Set(park.paths.map((c) => cellKey(...c)));
 	if (![...keys].every((k) => paths.has(k))) return 'There is nothing to demolish there';
-	return keys.size <= CONFIG.pathsPerAction ? true : `At most ${CONFIG.pathsPerAction} path squares`;
+	const piece = park.pathPieces.find((p) => p.cells.some((c) => keys.has(cellKey(...c))));
+	if (piece) return piece.cells.length === keys.size && piece.cells.every((c) => keys.has(cellKey(...c))) ? true : 'Demolish one whole path piece, or loose squares, at a time';
+	return keys.size <= CONFIG.demolishLoose ? true : `At most ${CONFIG.demolishLoose} loose squares`;
 }
 
 /** Take away the stall or paths on these squares. */
 export function demolish(p: PlayerState, cells: Cell[]): void {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	p.paths = p.paths.filter((c) => !keys.has(cellKey(...c)));
+	p.pathPieces = p.pathPieces.filter((x) => !x.cells.some((c) => keys.has(cellKey(...c))));
 	p.rides = p.rides.filter((r) => !r.cells.some((c) => keys.has(cellKey(...c))));
 	refreshPark(p);
 }

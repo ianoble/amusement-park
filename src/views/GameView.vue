@@ -4,8 +4,8 @@ import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, lockedRows, newCircles, openRides, overlappedRides, placedCells, previewPark, shapeCells } from '../logic/park';
-import type { Cell, ParkState, Placement, PlayerColor } from '../logic/types';
+import { blockWarnings, cellKey, lockedRows, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells } from '../logic/park';
+import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
 import { PLAYER_HEX, TYPE_HEX } from '../components/theme';
@@ -48,8 +48,7 @@ const myMove = computed(() => acting.value.includes(props.playerID));
 const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value) && !me.value.carry);
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
-const SEAT_COLORS: PlayerColor[] = ['red', 'blue', 'green'];
-const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? SEAT_COLORS[Number(seat)]];
+const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? PLAYER_COLORS[Number(seat)]];
 
 const status = computed(() => {
 	if (!isConnected.value) return reconnecting.value ? 'Rejoining the game…' : 'Connecting to the game server…';
@@ -80,8 +79,10 @@ const status = computed(() => {
 // Placing pieces
 // ---------------------------------------------------------------------------
 
-type Mode = { kind: 'ride'; ride: string; held: boolean } | { kind: 'path' } | { kind: 'demolish' };
+type Mode = { kind: 'ride'; ride: string; held: boolean } | { kind: 'piece'; piece: string } | { kind: 'path' } | { kind: 'demolish' };
 const mode = ref<Mode | null>(null);
+/** Outline of the ride or path piece being placed. */
+const shape = computed(() => (mode.value?.kind === 'ride' ? RIDES[mode.value.ride].shape : mode.value?.kind === 'piece' ? pathPiece(mode.value.piece)!.shape : null));
 const rotation = ref(0);
 const flipped = ref(false);
 /** Weeks of Overtime for the build being placed, or the unfinished ride. */
@@ -111,8 +112,8 @@ watch([myTurn, () => me.value?.week, () => me.value?.paths.length], cancel);
 
 const placement = computed<Placement | null>(() => {
 	const at = pinned.value ?? hovered.value;
-	if (mode.value?.kind !== 'ride' || !at) return null;
-	const cells = shapeCells(RIDES[mode.value.ride].shape, rotation.value, flipped.value);
+	if (!shape.value || !at) return null;
+	const cells = shapeCells(shape.value, rotation.value, flipped.value);
 	const h = Math.max(...cells.map(([r]) => r)) + 1;
 	const w = Math.max(...cells.map(([, c]) => c)) + 1;
 	// Keep the whole piece on the grid.
@@ -121,6 +122,7 @@ const placement = computed<Placement | null>(() => {
 
 const pending = computed<{ name: string; args: unknown[]; cells: Cell[] } | null>(() => {
 	if (mode.value?.kind === 'path') return { name: 'layPaths', args: [pathCells.value], cells: pathCells.value };
+	if (mode.value?.kind === 'piece' && placement.value) return { name: 'layPiece', args: [mode.value.piece, placement.value], cells: pieceCells(mode.value.piece, placement.value) };
 	if (mode.value?.kind === 'demolish') return { name: 'demolish', args: [pathCells.value], cells: pathCells.value };
 	if (mode.value?.kind === 'ride' && placement.value) {
 		return { name: mode.value.held ? 'install' : 'build', args: [mode.value.ride, placement.value, overtime.value], cells: placedCells(mode.value.ride, placement.value) };
@@ -131,7 +133,7 @@ const verdict = computed(() => (pending.value ? checkMove(G.value, props.playerI
 /** Overtime this build could use where it stands now. */
 const overtimeLimit = computed(() => (mode.value?.kind === 'ride' ? (pending.value ? maxOvertime(me.value, mode.value.ride, pending.value.cells) : RIDES[mode.value.ride].weeks - 1) : 0));
 watch(overtimeLimit, (max) => (overtime.value = Math.min(overtime.value, Math.max(0, max))));
-const canConfirm = computed(() => verdict.value === true && (mode.value?.kind !== 'ride' || !!pinned.value));
+const canConfirm = computed(() => verdict.value === true && (!shape.value || !!pinned.value));
 
 function signed(n: number, unit: (n: string) => string) {
 	return n ? unit(`${n > 0 ? '+' : '−'}${Math.abs(n)}`) : null;
@@ -143,7 +145,7 @@ const outcome = computed(() => {
 	const after = previewPark(me.value, { ride, cells: pending.value.cells, demolish: mode.value.kind === 'demolish' });
 	const gains = [signed(after.rating - me.value.rating, (n) => `${n} rating`), signed(previewDay(after).total - preview.value, (n) => `$${n.replace(/^[+−]/, '')} ${n.startsWith('+') ? 'more' : 'less'} on a preview day`)].filter(Boolean).join(', ');
 	if (mode.value.kind === 'demolish') return `No refund. ${gains ? `Changes: ${gains}.` : 'No change to rating or preview days.'}`;
-	if (!ride) return gains ? `Opens rides: ${gains}.` : null;
+	if (!ride) return gains ? `Opens rides: ${gains}.` : mode.value.kind === 'piece' ? 'It fits here.' : null;
 	const cells = pending.value.cells;
 	const circles = newCircles(me.value, cells).flatMap((c) => [c.cash && `$${c.cash}`, c.guests && `${c.guests} guest${c.guests > 1 ? 's' : ''}`, c.rating && `${c.rating} rating`, c.skip && `${c.skip} week off`]).filter(Boolean);
 	const weeks = buildWeeks(me.value, ride, cells) - overtime.value;
@@ -159,12 +161,12 @@ const replacing = computed(() => (verdict.value === true && mode.value?.kind ===
 const warnings = computed(() => (verdict.value === true && mode.value?.kind === 'ride' && pending.value ? blockWarnings(me.value, { ride: mode.value.ride, cells: pending.value.cells }) : []));
 
 function pick(r: number, c: number) {
-	if (mode.value?.kind === 'ride') pinned.value = [r, c];
+	if (shape.value) pinned.value = [r, c];
 	else if (mode.value) {
 		const demolishing = mode.value.kind === 'demolish';
-		const rideAt = (cell: Cell) => me.value.rides.find((o) => o.cells.some((x) => cellKey(...x) === cellKey(...cell)));
+		const rideAt = (cell: Cell) => [...me.value.rides, ...me.value.pathPieces].find((o) => o.cells.some((x) => cellKey(...x) === cellKey(...cell)));
 		if (demolishing) {
-			// A stall is picked whole, and replaces whatever was picked before.
+			// A stall or path piece is picked whole, and replaces whatever was picked before.
 			const hit = rideAt([r, c]);
 			const chosen = pathCells.value[0] && rideAt(pathCells.value[0]);
 			if (hit) {
@@ -175,7 +177,7 @@ function pick(r: number, c: number) {
 		}
 		const i = pathCells.value.findIndex(([pr, pc]) => pr === r && pc === c);
 		if (i >= 0) pathCells.value.splice(i, 1);
-		else if (pathCells.value.length < CONFIG.pathsPerAction && checkMove(G.value, props.playerID, demolishing ? 'demolish' : 'layPaths', [[[r, c]]]) === true) pathCells.value.push([r, c]);
+		else if (pathCells.value.length < (demolishing ? CONFIG.demolishLoose : CONFIG.loosePerAction) && checkMove(G.value, props.playerID, demolishing ? 'demolish' : 'layPaths', [[...pathCells.value, [r, c]]]) === true) pathCells.value.push([r, c]);
 	}
 }
 function confirm() {
@@ -184,8 +186,8 @@ function confirm() {
 function onKey(e: KeyboardEvent) {
 	if (!mode.value || (e.target as HTMLElement).tagName === 'INPUT') return;
 	if (e.key === 'Escape') cancel();
-	else if (mode.value.kind === 'ride' && e.key.toLowerCase() === 'r') rotation.value = (rotation.value + 1) % 4;
-	else if (mode.value.kind === 'ride' && e.key.toLowerCase() === 'f') flipped.value = !flipped.value;
+	else if (shape.value && e.key.toLowerCase() === 'r') rotation.value = (rotation.value + 1) % 4;
+	else if (shape.value && e.key.toLowerCase() === 'f') flipped.value = !flipped.value;
 }
 
 // ---------------------------------------------------------------------------
@@ -289,8 +291,8 @@ onUnmounted(() => {
 					</div>
 
 					<div v-if="mode" class="sticky top-2 z-10 mb-2 flex min-h-12 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
-						<template v-if="mode.kind === 'ride'">
-							<strong class="text-sm">{{ mode.ride }}</strong>
+						<template v-if="mode.kind === 'ride' || mode.kind === 'piece'">
+							<strong class="text-sm">{{ mode.kind === 'ride' ? mode.ride : `${mode.piece} path` }}</strong>
 							<button type="button" class="btn-quiet" @click="rotation = (rotation + 1) % 4">Rotate (R)</button>
 							<button type="button" class="btn-quiet" @click="flipped = !flipped">Flip (F)</button>
 							<span v-if="overtimeLimit > 0" class="flex items-center gap-1 text-sm">
@@ -301,11 +303,11 @@ onUnmounted(() => {
 							</span>
 						</template>
 						<strong v-else-if="mode.kind === 'demolish'" class="text-sm">Demolish</strong>
-						<strong v-else class="text-sm">Paths: {{ pathCells.length }} of {{ CONFIG.pathsPerAction }}</strong>
-						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
+						<strong v-else class="text-sm">Loose squares: {{ pathCells.length }} of {{ CONFIG.loosePerAction }}</strong>
+						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
-						<p class="w-full text-sm" :class="pending && verdict !== true && (mode.kind === 'ride' || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
-							{{ outcome ?? (mode.kind === 'path' ? `Click up to ${CONFIG.pathsPerAction} squares.` : mode.kind === 'demolish' ? `Click one stall, or up to ${CONFIG.pathsPerAction} path squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
+						<p class="w-full text-sm" :class="pending && verdict !== true && (shape || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
+							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares, with no more than ${CONFIG.maxPathRun} in a row.` : mode.kind === 'demolish' ? `Click one stall or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
 						</p>
 						<ul v-if="warnings.length" class="w-full text-sm text-amber-300" role="status">
 							<li v-for="w in warnings" :key="w">⚠ {{ w }}</li>
@@ -325,7 +327,7 @@ onUnmounted(() => {
 					/>
 				</section>
 
-				<div class="grid gap-4 sm:grid-cols-2" :class="opponents.length > 2 && 'xl:grid-cols-3'">
+				<div class="grid gap-4 sm:grid-cols-2" :class="opponents.length === 3 && 'xl:grid-cols-3'">
 					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
 							<h2 class="font-bold" :style="{ color: colorOf(o.id) }">{{ nameOf(o.id) }}</h2>
@@ -345,14 +347,19 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3" :class="myTurn ? 'border-emerald-600/70' : 'border-slate-800'">
 						<h2 class="text-sm font-semibold text-slate-300">{{ myTurn ? 'Take an action' : 'New rides' }}</h2>
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2">
-							<button type="button" class="btn-quiet text-left" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" @click="start({ kind: 'path' })">
-								<strong class="block">Lay paths</strong><span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk, up to {{ CONFIG.pathsPerAction }} squares</span>
-							</button>
+							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
+								<strong class="block">Lay paths</strong>
+								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares. No more than {{ CONFIG.maxPathRun }} in a row</span>
+								<div class="mt-1 grid grid-cols-4 gap-2">
+									<button v-for="(x, i) in G.pathShop" :key="i" type="button" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
+									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" @click="start({ kind: 'path' })">Loose squares</button>
+								</div>
+							</div>
 							<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'unlockRow', []) !== true" @click="move('unlockRow')">
 								<strong class="block">Clear a row</strong><span class="text-xs text-slate-400">{{ lockedRows(me) ? `${CONFIG.unlockRowWeeks} wk, $${CONFIG.unlockRowCost}, ${lockedRows(me)} left` : 'All cleared' }}</span>
 							</button>
-							<button type="button" class="btn-quiet text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="!me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
-								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk, 1 stall or {{ CONFIG.pathsPerAction }} paths</span>
+							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="!me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
+								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk, 1 stall, 1 path piece or {{ CONFIG.demolishLoose }} loose squares</span>
 							</button>
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="block">Advertise</strong>

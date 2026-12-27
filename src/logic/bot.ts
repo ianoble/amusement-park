@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, JOBS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove, isWinter, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkCells, checkRide, connectedPaths, lockedRows, neighbours, occupied, placedCells, previewPark, shapeCells } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, isGate, lockedRows, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -10,26 +10,8 @@ export interface BotMove {
 	args: unknown[];
 }
 
-/** Squares along straight legs between these corners. */
-function route(...corners: Cell[]): Cell[] {
-	const out: Cell[] = [corners[0]];
-	for (const [r, c] of corners.slice(1)) {
-		for (let [y, x] = out[out.length - 1]; y !== r || x !== c; ) {
-			y += Math.sign(r - y);
-			x += Math.sign(c - x);
-			out.push([y, x]);
-		}
-	}
-	return out;
-}
-/** Main paths a bot may plan, all about as good: straight back, a step to the side, and a bend around the middle. */
-const ROUTES: Cell[][] = [
-	route([9, 5], [0, 5]),
-	route([9, 3], [7, 3], [7, 5], [0, 5]),
-	route([9, 4], [5, 4], [5, 6], [2, 6], [2, 5], [0, 5]),
-];
-/** The same one all game, and different for bots with the same vision. */
-const spineOf = (p: PlayerState) => ROUTES[([...(p.vision ?? '')].reduce((n, ch) => n + ch.charCodeAt(0), 0) + Number(p.id)) % ROUTES.length];
+/** Path plans worth checking for a ride that would then fit. */
+const PLANS_TRIED = 15;
 
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
@@ -59,10 +41,10 @@ function pickGuests(p: PlayerState, from: GuestType[], count: number, best = tru
 	return out;
 }
 
-/** The distinct ways a ride can be turned and flipped. */
-function orientations(ride: string): { rotation: number; flipped: boolean; cells: Cell[] }[] {
+/** The distinct ways a shape can be turned and flipped. */
+function orientations(outline: string[]): { rotation: number; flipped: boolean; cells: Cell[] }[] {
 	const seen = new Set<string>();
-	const all = [false, true].flatMap((flipped) => [0, 1, 2, 3].map((rotation) => ({ rotation, flipped, cells: shapeCells(RIDES[ride].shape, rotation, flipped) })));
+	const all = [false, true].flatMap((flipped) => [0, 1, 2, 3].map((rotation) => ({ rotation, flipped, cells: shapeCells(outline, rotation, flipped) })));
 	return all.filter((o) => {
 		const key = o.cells.map((c) => cellKey(...c)).sort().join(' ');
 		return !seen.has(key) && seen.add(key);
@@ -71,22 +53,24 @@ function orientations(ride: string): { rotation: number; flipped: boolean; cells
 
 /** Best place where the ride would be open (or anywhere, with allowClosed): most rating, then least path frontage, then tightest against walls and other pieces. */
 function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: Set<string>): { placement: Placement; gain: number } | null {
-	const spine = new Set(spineOf(p).map((c) => cellKey(...c)));
+	// Leave room to carry on from the far end of the path.
+	const tip = p.paths.filter((c) => connectedPaths(p).has(cellKey(...c))).sort((a, b) => a[0] - b[0])[0];
+	const ahead = new Set(tip ? neighbours(tip).map((c) => cellKey(...c)) : []);
 	const taken = occupied(p);
 	const connected = connectedPaths(p);
 	const blocked = (r: number, c: number) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
 	let best: { placement: Placement; gain: number; snug: number } | null = null;
-	for (const { rotation, flipped, cells: shape } of orientations(ride))
+	for (const { rotation, flipped, cells: shape } of orientations(RIDES[ride].shape))
 		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
 			for (let col = 0; col < CONFIG.gridCols; col++) {
 				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
-				if (cells.some(([r, c]) => blocked(r, c) || spine.has(cellKey(r, c))) || (touching && !cells.some((c) => touching.has(cellKey(...c))))) continue;
+				if (cells.some(([r, c]) => blocked(r, c)) || (touching && !cells.some((c) => touching.has(cellKey(...c))))) continue;
 				const edge = cells.flatMap(neighbours);
 				if (!allowClosed && !RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
 				const gain = previewPark(p, { ride, cells }).rating - p.rating;
 				// Path frontage is what runs out first, so use as little as possible.
 				const frontage = edge.filter((c) => connected.has(cellKey(...c))).length;
-				const snug = edge.filter(([r, c]) => blocked(r, c)).length - 4 * frontage;
+				const snug = edge.filter(([r, c]) => blocked(r, c)).length - 4 * frontage - (cells.some((c) => ahead.has(cellKey(...c))) ? 6 : 0);
 				if (!best || gain > best.gain || (gain === best.gain && snug > best.snug)) best = { placement: { row, col, rotation, flipped }, gain, snug };
 			}
 	return best;
@@ -107,32 +91,44 @@ function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Plac
 	return best;
 }
 
-/** Shortest run of new path squares (one action's worth) that would give one of these rides a spot. */
-function branchPath(p: PlayerState, rides: string[]): Cell[] | null {
-	const start = [...p.paths, ...p.rides.filter((r) => r.open && RIDES[r.ride].countsAsPath).flatMap((r) => r.cells)];
+interface PathPlan extends BotMove {
+	cells: Cell[];
+	score: number;
+}
+/** Every way to extend the path with a face-up piece or loose squares, best first: the most new ground within 2 squares, a little for going further back, and not over bonus circles. */
+function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[] {
+	const taken = occupied(p);
 	const connected = connectedPaths(p);
-	const seen = new Set(start.map((c) => cellKey(...c)));
-	let routes: Cell[][] = start.filter((c) => connected.has(cellKey(...c))).map((c) => [c]);
-	for (let step = 1; step <= CONFIG.pathsPerAction; step++) {
-		routes = routes.flatMap((route) =>
-			neighbours(route[route.length - 1])
-				.filter((c) => !seen.has(cellKey(...c)) && checkCells(p, [c]) === true && seen.add(cellKey(...c)))
-				.map((c) => [...route, c]),
-		);
-		for (const route of routes) {
-			const cells = route.slice(1);
-			const after = previewPark(p, { cells });
-			if (rides.some((r) => bestSpot(after, r))) return cells;
-		}
-	}
-	return null;
+	const near = (cells: Cell[], into = new Set<string>()) => {
+		for (const [r, c] of cells)
+			for (let y = Math.max(0, lockedRows(p) - 1, r - 2); y <= Math.min(CONFIG.gridRows - 1, r + 2); y++)
+				for (let x = Math.max(0, c - 2); x <= Math.min(CONFIG.gridCols - 1, c + 2); x++) if (!taken.has(cellKey(y, x))) into.add(cellKey(y, x));
+		return into;
+	};
+	const served = near(p.paths.filter((c) => connected.has(cellKey(...c))));
+	const shapes = [
+		...[...new Set(G.pathShop)].flatMap((name) => orientations(pathPiece(name)!.shape).map((o) => ({ name, ...o }))),
+		...['XX', 'X'].flatMap((shape) => orientations([shape]).map((o) => ({ name: null, ...o }))),
+	];
+	const out: PathPlan[] = [];
+	for (const { name, rotation, flipped, cells: shape } of shapes)
+		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
+			for (let col = 0; col < CONFIG.gridCols; col++) {
+				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
+				if (cells.some(([r, c]) => r >= CONFIG.gridRows || c >= CONFIG.gridCols || taken.has(cellKey(r, c)))) continue;
+				if (!cells.some((c) => isGate(...c) || neighbours(c).some((n) => connected.has(cellKey(...n))))) continue;
+				if (checkPath(p, cells) !== true) continue;
+				const ground = near(cells, new Set(served));
+				for (const c of cells) ground.delete(cellKey(...c));
+				const score = ground.size - served.size + 0.4 * (CONFIG.gridRows - 1 - Math.min(...cells.map(([r]) => r))) - 1.5 * newCircles(p, cells).length + rand() * 0.3;
+				out.push({ ...(name ? { move: 'layPiece', args: [name, { row, col, rotation, flipped }] } : { move: 'layPaths', args: [cells] }), cells, score });
+			}
+	return out.sort((a, b) => b.score - a.score);
 }
 
 function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMove {
-	const taken = occupied(me);
-	const spineLeft = spineOf(me).filter((c) => c[0] >= lockedRows(me) && !taken.has(cellKey(...c)));
-	const layPath: BotMove = { move: 'layPaths', args: [spineLeft.slice(0, CONFIG.pathsPerAction)] };
-	if (!me.paths.length) return layPath;
+	const lay = ({ move, args }: PathPlan): BotMove => ({ move, args });
+	if (!me.paths.length) return lay(pathPlans(G, me, rand)[0]);
 
 	const weeksLeft = CONFIG.weeks - me.week;
 	const cash = me.cash ?? 0;
@@ -165,9 +161,14 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 	// Something affordable or waiting has nowhere to go: extend the path.
 	const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= (me.cash ?? 0)).map((r) => r.name)].filter((r) => RIDES[r].weeks < weeksLeft);
 	if (wants.length) {
-		if (spineLeft.length) return layPath;
-		const branch = branchPath(me, wants);
-		if (branch) return { move: 'layPaths', args: [branch] };
+		const plans = pathPlans(G, me, rand).slice(0, PLANS_TRIED);
+		const plan = plans.find(({ cells }) => {
+			const after = previewPark(me, { cells });
+			return wants.some((r) => bestSpot(after, r));
+		});
+		if (plan) return lay(plan);
+		// Nothing fits yet, but there's still ground to open up.
+		if (plans[0]?.score > 4) return lay(plans[0]);
 	}
 
 	// Nothing bigger fits: make room, then fill gaps.

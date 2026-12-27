@@ -116,6 +116,7 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 		<g v-for="[r, c] in player.paths" :key="`p${r},${c}`">
 			<rect :x="c + 0.04" :y="r + 0.04" width="0.92" height="0.92" rx="0.1" fill="#d6c39a" :opacity="connected.has(cellKey(r, c)) ? 1 : 0.5" />
 		</g>
+		<path v-for="(x, i) in player.pathPieces" :key="`pp${i}`" :d="outline(x.cells)" stroke="#7c5a26" stroke-width="0.07" stroke-linecap="square" fill="none" pointer-events="none"><title>{{ x.piece }}</title></path>
 
 		<g v-for="ride in player.rides" :key="ride.uid" :opacity="ride.built && !ride.open ? 0.55 : 1">
 			<title>{{ rideTitle(ride) }}</title>

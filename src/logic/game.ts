@@ -1,9 +1,9 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, NEW_RIDES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId } from '../data/gameConfig';
+import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, NEW_RIDES, PATH_PIECES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
-import { cellKey, checkCells, checkDemolish, checkRide, demolish, lockedRows, newCircles, openRides, overlappedRides, placedCells, refreshPark } from './park';
+import { cellKey, checkDemolish, checkPath, checkRide, demolish, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
@@ -90,7 +90,7 @@ export function qualifiedShows(G: ParkState, seat: string): string[] {
 }
 
 /** What a player can spend weeks on. */
-const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'advertise', 'unlockRow', 'demolish', 'winterJob', 'rest'];
+const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'layPiece', 'advertise', 'unlockRow', 'demolish', 'winterJob', 'rest'];
 
 const isGuestList = (x: unknown): x is GuestType[] => Array.isArray(x) && x.every((t) => GUEST_TYPES.includes(t as GuestType));
 const hasGuests = (p: PlayerState, list: GuestType[]) => GUEST_TYPES.every((t) => tally(list)[t] <= p.line[t]);
@@ -104,9 +104,12 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 	if (!actors(G).includes(seat)) return 'Not your turn';
 	const cash = cashOf(me);
 
-	const placement = (ride: string, p: unknown, overtime: unknown, cost: number): true | string => {
+	const isPlacement = (p: unknown): p is Placement => {
 		const pl = p as Placement;
-		if (!pl || !isInt(pl.row) || !isInt(pl.col) || !isInt(pl.rotation) || typeof pl.flipped !== 'boolean') return 'Choose where it goes';
+		return !!pl && isInt(pl.row) && isInt(pl.col) && isInt(pl.rotation) && typeof pl.flipped === 'boolean';
+	};
+	const placement = (ride: string, pl: unknown, overtime: unknown, cost: number): true | string => {
+		if (!isPlacement(pl)) return 'Choose where it goes';
 		const cells = placedCells(ride, pl);
 		const fits = checkRide(me, ride, cells);
 		return fits === true ? affordsOvertime(overtime, maxOvertime(me, ride, cells), cost) : fits;
@@ -135,13 +138,18 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			return placement(String(args[0]), args[1], args[2], 0);
 		case 'finishBuild':
 			return me.carry ? affordsOvertime(args[0], me.carry.weeks - 1, 0) : 'You have no unfinished ride';
+		case 'layPiece': {
+			const [piece, pl] = args;
+			if (!G.pathShop.includes(String(piece))) return 'That path piece is not face up';
+			return isPlacement(pl) ? checkPath(me, pieceCells(String(piece), pl)) : 'Choose where it goes';
+		}
 		case 'demolish':
 		case 'layPaths': {
 			const cells = args[0] as Cell[];
 			if (!Array.isArray(cells) || !cells.length || !cells.every((c) => Array.isArray(c) && c.length === 2)) return 'Choose at least one square';
-			if (name === 'layPaths' && cells.length > CONFIG.pathsPerAction) return `At most ${CONFIG.pathsPerAction} path squares`;
+			if (name === 'layPaths' && cells.length > CONFIG.loosePerAction) return `At most ${CONFIG.loosePerAction} loose squares`;
 			if (new Set(cells.map((c) => cellKey(...c))).size !== cells.length) return 'Choose different squares';
-			return name === 'demolish' ? checkDemolish(me, cells) : checkCells(me, cells, true);
+			return name === 'demolish' ? checkDemolish(me, cells) : checkPath(me, cells);
 		}
 		case 'rest':
 			return true;
@@ -582,6 +590,16 @@ function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: num
 	construct(G, p, uid, weeks);
 }
 
+function layPath({ G, playerID }: MoveCtx, cells: Cell[], text: string) {
+	const p = G.players[playerID];
+	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
+	p.paths.push(...cells.map(([r, c]): Cell => [r, c]));
+	refreshPark(p);
+	advance(G, p, CONFIG.pathWeeks);
+	log(G, p.id, text);
+	logOpenings(G, p, wasOpen);
+}
+
 function payOvertime(G: ParkState, p: PlayerState, weeks: number) {
 	if (!weeks) return;
 	p.cash = cashOf(p) - weeks * CONFIG.overtimeCost;
@@ -620,15 +638,19 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		afterAction(c);
 	},
 	layPaths(c, cells: Cell[]) {
+		layPath(c, cells, `laid ${plural(cells.length, 'loose path square')}`);
+		record(c.G, 'layPaths', c.playerID, { cells });
+		afterAction(c);
+	},
+	layPiece(c, piece: string, placement: Placement) {
 		const { G } = c;
-		const p = G.players[c.playerID];
-		const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
-		p.paths.push(...cells.map(([r, col]): Cell => [r, col]));
-		refreshPark(p);
-		advance(G, p, CONFIG.pathWeeks);
-		log(G, p.id, `laid ${plural(cells.length, 'path square')}`);
-		logOpenings(G, p, wasOpen);
-		record(G, 'layPaths', p.id, { cells });
+		const cells = pieceCells(piece, placement);
+		const next = G.pathPile.pop();
+		// The new piece takes the old one's place, so the others don't move.
+		G.pathShop.splice(G.pathShop.indexOf(piece), 1, ...(next ? [next] : []));
+		G.players[c.playerID].pathPieces.push({ piece, cells });
+		layPath(c, cells, `laid a ${piece} path piece`);
+		record(G, 'layPiece', c.playerID, { piece, cells, shop: [...G.pathShop] });
 		afterAction(c);
 	},
 	demolish(c, cells: Cell[]) {
@@ -636,9 +658,10 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const p = G.players[c.playerID];
 		const wasOpen = p.rides.filter((r) => r.open).map((r) => r.uid);
 		const stall = p.rides.find((r) => r.cells.some((a) => cellKey(...a) === cellKey(...cells[0])))?.ride;
+		const piece = p.pathPieces.find((x) => x.cells.some((a) => cellKey(...a) === cellKey(...cells[0])))?.piece;
 		demolish(p, cells);
 		advance(G, p, CONFIG.demolishWeeks);
-		log(G, p.id, `demolished ${stall ? `a ${stall}` : plural(cells.length, 'path square')}`);
+		log(G, p.id, `demolished ${stall ? `a ${stall}` : piece ? `a ${piece} path piece` : plural(cells.length, 'loose path square')}`);
 		for (const r of p.rides) if (!r.open && wasOpen.includes(r.uid)) log(G, p.id, `closed ${r.ride}, which lost its path to the gate`);
 		record(G, 'demolish', p.id, { cells, ...(stall ? { stall } : {}) });
 		afterAction(c);
@@ -786,7 +809,13 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	const ids = Array.from({ length: numPlayers }, (_, i) => String(i));
 	const firstPlayer = ids[random.Die(numPlayers) - 1];
 	const bag = random.Shuffle(GUEST_TYPES.flatMap((t) => Array<GuestType>(CONFIG.bag[numPlayers][t]).fill(t)));
-	const visions = random.Shuffle(VISIONS.map((v) => v.name));
+	const visions = random.Shuffle(VISIONS.flatMap((v) => Array<string>(CONFIG.visionCopies[numPlayers]).fill(v.name)));
+	// Nobody gets the same vision twice. Hands are dealt in turn, and a repeat is swapped for the next different card.
+	const dealVisions = () => {
+		const hand: string[] = [];
+		while (hand.length < CONFIG.visionsDealt) hand.push(...visions.splice(visions.findIndex((v) => !hand.includes(v)), 1));
+		return hand;
+	};
 	const town = bag.splice(-CONFIG.townSize);
 	const G: ParkState = {
 		stage: 'setup',
@@ -803,12 +832,13 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 					lineOrder: null,
 					rides: [],
 					paths: [],
+					pathPieces: [],
 					lockedRows: CONFIG.lockedBackRows,
 					line: tally(bag.splice(-CONFIG.startingLine)),
 					circles: [],
 					circleRating: 0,
 					jobs: [],
-					visionsDealt: visions.splice(0, CONFIG.visionsDealt),
+					visionsDealt: dealVisions(),
 					vision: null,
 					held: [],
 					carry: null,
@@ -821,6 +851,8 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 		dealer: numPlayers <= CONFIG.dealerUpTo,
 		quarter: 1,
 		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies + CONFIG.extraRideCopies[numPlayers]])),
+		pathShop: [],
+		pathPile: [],
 		lots: [],
 		usedDeck: random.Shuffle(USED_RIDES.flatMap((r) => Array<string>(CONFIG.usedRideCopies[numPlayers]).fill(r.name))),
 		dealerDeck: [],
@@ -840,6 +872,8 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	};
 	log(G, null, `Grand Opening shows: ${G.shows.join(', ')}.`);
 	revealLots(G, random);
+	G.pathPile = random.Shuffle(PATH_PIECES.flatMap((p) => Array<string>(p.copies).fill(p.name)));
+	G.pathShop = G.pathPile.splice(-CONFIG.piecesShown);
 	log(G, firstPlayer, 'goes first');
 	record(G, 'setup', null, { players: numPlayers, dealer: G.dealer, firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: CONFIG });
 	return G;
@@ -875,6 +909,7 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 		...G,
 		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined }])),
 		usedDeck: [],
+		pathPile: [],
 		dealerDeck: [],
 		bag: [],
 		bagLeft: G.bag.length,
@@ -890,7 +925,7 @@ export const gameDef = defineGame<ParkState>({
 	game: AmusementParkGame,
 	id: 'amusement-park',
 	displayName: 'Amusement Park',
-	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 or 3 players.',
+	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 to 5 players.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),

@@ -27,6 +27,15 @@ describe('setup', () => {
 		const f = Number(G.firstPlayer);
 		expect([0, 1, 2].map((n) => G.players[(f + n) % 3].arrival)).toEqual([3, 2, 1]);
 	});
+	it('matches the rulebook for 4 and 5 players', () => {
+		for (const [n, lots, bag] of [[4, 7, 70], [5, 8, 80]]) {
+			const G = newGame('s', n, true).G();
+			expect([G.lots.length, G.usedDeck.length, G.bag.length, G.supply.Arcade, G.dealer]).toEqual([lots, 24 - lots, bag - 5 - 3 * n, 5, false]);
+			for (const p of Object.values(G.players)) expect(new Set(p.visionsDealt).size).toBe(2);
+			const dealt = Object.values(G.players).flatMap((p) => p.visionsDealt);
+			expect(Math.max(...dealt.map((v) => dealt.filter((x) => x === v).length))).toBeLessThanOrEqual(2);
+		}
+	});
 	it('starts once everyone keeps one of their visions', () => {
 		const g = newGame('v', 2, true);
 		expect(actors(g.G())).toEqual(['0', '1']);
@@ -70,7 +79,7 @@ describe('calendar', () => {
 	it('limits supply, cash and path squares', () => {
 		const g = newGame();
 		const a = g.cur();
-		expect(g.act(a, 'layPaths', [[9, 3], [9, 4], [9, 5], [9, 6], [8, 4]])).toBe(false);
+		expect(g.act(a, 'layPaths', [[9, 3], [9, 4], [9, 5]])).toBe(false);
 		expect(g.act(a, 'layPaths', [[9, 3], [9, 3]])).toBe(false);
 		expect(g.act(a, 'layPaths', [])).toBe(false);
 		g.tweak((G) => (G.players[a].cash = 3));
@@ -200,6 +209,56 @@ describe('actions', () => {
 		g.must(a, 'unlockRow');
 		g.tweak((G) => (G.players[a].cash = 50));
 		expect(g.act(a, 'unlockRow')).toBe(false);
+	});
+	it('path pieces come from 3 face up and are replaced', () => {
+		const g = newGame();
+		const a = g.cur();
+		expect([g.G().pathShop.length, g.G().pathPile.length]).toEqual([3, 21]);
+		expect((stripSecrets(g.G(), a) as ParkState).pathPile).toEqual([]);
+		g.tweak((G) => {
+			G.pathShop = ['Bend', 'Tee', 'Bend'];
+			G.pathPile = ['Step', 'Straight'];
+		});
+		const lay = (piece: string, row: number, col: number, rotation = 0) => checkMove(g.G(), a, 'layPiece', [piece, at(row, col, rotation)]);
+		expect(lay('Step', 8, 3)).toMatch(/face up/);
+		expect(checkMove(g.G(), a, 'layPiece', ['Bend'])).toMatch(/where/);
+		expect(lay('Tee', 9, 8)).toMatch(/fit/);
+		expect(lay('Tee', 7, 0)).toMatch(/security/);
+		g.must(a, 'layPiece', 'Tee', at(8, 3));
+		expect(g.p(a).paths.map(String).sort()).toEqual(['8,3', '8,4', '8,5', '9,4']);
+		expect([g.G().pathShop, g.G().pathPile, g.p(a).week]).toEqual([['Bend', 'Straight', 'Bend'], ['Step'], 1]);
+	});
+	it('no more than 4 path squares in a row, across or up and down', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => {
+			G.players[a].paths = [[9, 4], [8, 4], [7, 4], [9, 5], [9, 7]];
+			G.pathShop = ['Straight'];
+			G.pathPile = [];
+		});
+		const ok = (cells: number[][]) => checkMove(g.G(), a, 'layPaths', [cells]);
+		expect(ok([[6, 4]])).toBe(true);
+		expect(ok([[6, 4], [5, 4]])).toMatch(/in a row/);
+		// Filling the gap makes 4; one more makes 5.
+		expect(ok([[9, 6]])).toBe(true);
+		expect(ok([[9, 6], [9, 3]])).toMatch(/in a row/);
+		expect(checkMove(g.G(), a, 'layPiece', ['Straight', at(3, 4, 1)])).toMatch(/in a row/);
+		g.must(a, 'layPiece', 'Straight', at(5, 4));
+		expect(g.G().pathShop).toEqual([]);
+	});
+	it('demolishes a path piece whole', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => {
+			G.players[g.other(a)].week = 12;
+			G.pathShop[0] = 'Straight';
+		});
+		g.must(a, 'layPiece', 'Straight', at(9, 3));
+		g.must(a, 'layPaths', [[8, 4]]);
+		expect(g.act(a, 'demolish', [[9, 3]])).toBe(false);
+		expect(g.act(a, 'demolish', [[9, 3], [9, 4], [9, 5], [8, 4]])).toBe(false);
+		g.must(a, 'demolish', [[9, 3], [9, 4], [9, 5], [9, 6]]);
+		expect([g.p(a).paths, g.p(a).pathPieces]).toEqual([[[8, 4]], []]);
 	});
 	it('demolishing takes a week, refunds nothing and can close things', () => {
 		const g = newGame();
@@ -372,7 +431,7 @@ function winterGame(players = 2) {
 	g.tweak((G) => {
 		G.shows = ['Fireworks', 'Splash Party', 'Stunt Show'];
 		for (const p of Object.values(G.players)) {
-			p.paths = [9, 8, 7, 6].map((r) => [r, 4]);
+			p.paths = [9, 8, 7, 6, 5, 4].map((r) => [r, 4]);
 			p.rides = [mk('a', 'Gardens', 8, 5), mk('b', 'Ferris Wheel', 6, 2, 1), mk('c', 'Log Flume', 4, 5)];
 			p.cash = 20;
 			p.line = noGuests();
@@ -380,7 +439,7 @@ function winterGame(players = 2) {
 		}
 	});
 	// Laying a path refreshes the park and reaches the Log Flume.
-	for (let i = 0; i < players; i++) g.must(g.cur(), 'layPaths', [[5, 4], [4, 4]]);
+	for (let i = 0; i < players; i++) g.must(g.cur(), 'layPaths', [[5, 3]]);
 	return g;
 }
 

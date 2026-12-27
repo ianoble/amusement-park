@@ -1,6 +1,6 @@
 # Amusement Park (online playtest)
 
-A 2 or 3 player prototype built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. Server game id: `amusement-park`.
+A 2 to 5 player prototype built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. Server game id: `amusement-park`.
 
 - `src/data/gameConfig.ts`: every tunable number, including all ride data. Change balance here.
 - `src/logic/`: rules, shared by the client and the server bundle. `park.ts` is geometry and ratings, `guests.ts` is seating, preview days and visions, `game.ts` is turns, auctions and the Grand Opening, `bot.ts` is the solo opponent.
@@ -19,7 +19,7 @@ In the lobby, "Fill with Bots" adds a bot opponent. Rebuild and restart the serv
 
 ## Rules
 
-The game follows the rulebook, draft 6 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 7 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
 Where the rulebook leaves room, the online version does this:
 

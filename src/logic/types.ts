@@ -53,7 +53,10 @@ export interface PlayerState {
 	/** Order in which it reached the current quarter line (1 = first), or null. */
 	lineOrder: number | null;
 	rides: PlacedRide[];
+	/** Every path square, whether from a piece or loose. */
 	paths: Cell[];
+	/** Path pieces laid, which can only be demolished whole. */
+	pathPieces: { piece: string; cells: Cell[] }[];
 	/** Back rows not cleared yet. */
 	lockedRows: number;
 	/** Guests waiting outside the gate. */
@@ -156,6 +159,10 @@ export interface ParkState extends BaseGameState {
 	quarter: number;
 	/** New rides left to build. */
 	supply: Record<string, number>;
+	/** Path pieces face up, by name. */
+	pathShop: string[];
+	/** Path pieces face down, next one last. Secret: empty for clients. */
+	pathPile: string[];
 	/** Lots of the next (or current) auction. */
 	lots: Lot[];
 	/** Used rides not revealed yet. Secret: empty for clients. */

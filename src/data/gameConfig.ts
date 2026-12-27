@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
-	rules: 6,
+	rules: 7,
 
 	startingCash: 12,
 	weeks: 52,
@@ -27,10 +27,16 @@ export const CONFIG = {
 	/** Columns of the front (bottom) row that count as the gate. Rides and stalls can never cover them all. */
 	gateCols: [3, 4, 5, 6],
 
-	pathsPerAction: 4,
+	/** Shaped path pieces to choose from. */
+	piecesShown: 3,
+	/** Loose squares laid instead of a piece. */
+	loosePerAction: 2,
+	/** Most path squares in a row, across or up and down. */
+	maxPathRun: 4,
 	pathWeeks: 1,
-	/** Removes one stall, or as many path squares as one action lays. No refund. */
+	/** Removes one stall, one path piece or a few loose squares. No refund. */
 	demolishWeeks: 1,
+	demolishLoose: 4,
 	/** For each week skipped; a build always takes at least 1. */
 	overtimeCost: 2,
 	/** For each week rested, except in winter. */
@@ -44,15 +50,17 @@ export const CONFIG = {
 	bag: {
 		2: { Family: 12, Thrill: 10, Water: 8, Charm: 10 },
 		3: { Family: 18, Thrill: 15, Water: 12, Charm: 15 },
+		4: { Family: 21, Thrill: 17, Water: 14, Charm: 18 },
+		5: { Family: 24, Thrill: 20, Water: 16, Charm: 20 },
 	} as Record<number, Guests>,
 
 	minPlayers: 2,
-	maxPlayers: 3,
+	maxPlayers: 5,
 	/** Added to every new ride's `copies`, by player count. */
-	extraRideCopies: { 2: 0, 3: 1 } as Record<number, number>,
+	extraRideCopies: { 2: 0, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
 	/** Copies of each used ride, by player count. */
-	usedRideCopies: { 2: 1, 3: 2 } as Record<number, number>,
-	lotsPerAuction: { 2: 4, 3: 6 } as Record<number, number>,
+	usedRideCopies: { 2: 1, 3: 2, 4: 2, 5: 2 } as Record<number, number>,
+	lotsPerAuction: { 2: 4, 3: 6, 4: 7, 5: 8 } as Record<number, number>,
 
 	/** The Scrap Dealer only bids in games this small. */
 	dealerUpTo: 2,
@@ -62,8 +70,8 @@ export const CONFIG = {
 	dealerCardsForHotLot: 2,
 
 	/** Money for each guest seated on another color in the morning, by player count. */
-	wrongColorCash: { 2: 1, 3: 2 } as Record<number, number>,
-	walkIns: { 2: 8, 3: 3 } as Record<number, number>,
+	wrongColorCash: { 2: 1, 3: 2, 4: 2, 5: 2 } as Record<number, number>,
+	walkIns: { 2: 8, 3: 3, 4: 4, 5: 5 } as Record<number, number>,
 	walkInRating: 2,
 	wandererRating: 1,
 
@@ -72,8 +80,24 @@ export const CONFIG = {
 	minShowBid: 1,
 
 	visionsDealt: 2,
+	/** Copies of each vision card, by player count. */
+	visionCopies: { 2: 1, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
 	visionRating: 4,
 };
+
+export interface PathPiece {
+	name: string;
+	/** X is a path square, . is empty. */
+	shape: string[];
+	copies: number;
+}
+
+export const PATH_PIECES: PathPiece[] = [
+	{ name: 'Straight', shape: ['XXXX'], copies: 4 },
+	{ name: 'Bend', shape: ['XXX', 'X..'], copies: 8 },
+	{ name: 'Step', shape: ['XX.', '.XX'], copies: 6 },
+	{ name: 'Tee', shape: ['XXX', '.X.'], copies: 6 },
+];
 
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
