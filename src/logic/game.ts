@@ -25,6 +25,9 @@ interface MoveCtx {
 export const quarterLine = (G: ParkState) => G.quarter * CONFIG.quarterLength;
 export const seats = (G: ParkState) => Object.keys(G.players);
 export const showDef = (name: string) => SHOWS.find((s) => s.name === name)!;
+/** Matches from before the option existed always had the Dealer. */
+export const usesDealer = (G: ParkState) => G.dealer ?? true;
+const lotsPerAuction = (G: ParkState) => CONFIG.lotsPerAuction[seats(G).length];
 const cashOf = (p: PlayerState) => p.cash ?? 0;
 
 /** Calendar order: furthest back acts; on a tie, whoever arrived most recently. */
@@ -34,7 +37,7 @@ function nextOnCalendar(G: ParkState): string | null {
 	return waiting[0]?.id ?? null;
 }
 
-/** Seats that can act right now (both, during hidden bids). */
+/** Seats that can act right now (several, during hidden bids). */
 export function actors(G: ParkState): string[] {
 	if (G.stage === 'play') return [nextOnCalendar(G)].filter((s): s is string => s != null);
 	if (G.stage === 'auction' && G.auction) {
@@ -225,18 +228,35 @@ function startNextQuarter(c: MoveCtx) {
 // ---------------------------------------------------------------------------
 
 function revealLots(G: ParkState, random: Random) {
-	const names = G.usedDeck.splice(0, CONFIG.lotsPerAuction);
-	const hot = new Set(random.Shuffle(names.map((_, i) => i)).slice(0, CONFIG.hotLots));
+	const names: string[] = [];
+	for (let i = 0; i < lotsPerAuction(G); i++) {
+		// Avoid the same ride twice in one auction while there's a choice.
+		const fresh = G.usedDeck.findIndex((r) => !names.includes(r));
+		names.push(...G.usedDeck.splice(Math.max(0, fresh), 1));
+	}
+	const hot = new Set(usesDealer(G) ? random.Shuffle(names.map((_, i) => i)).slice(0, CONFIG.hotLots) : []);
 	G.lots = names.map((ride, i): Lot => ({ ride, hot: hot.has(i), status: 'open' }));
 	log(G, null, `Next auction: ${G.lots.map((l) => l.ride + (l.hot ? ' (hot)' : '')).join(', ')}.`);
 }
 
-const otherSeat = (G: ParkState, seat: string) => seats(G).find((s) => s !== seat)!;
+/** Every seat in table order, starting from this one. */
+function around(G: ParkState, seat: string): string[] {
+	const all = seats(G);
+	const i = all.indexOf(seat);
+	return [...all.slice(i), ...all.slice(0, i)];
+}
+
+/** Enough shuffled copies of the Dealer's cards to get through every lot without reshuffling. */
+function dealerDeck(G: ParkState, random: Random): number[] {
+	if (!usesDealer(G)) return [];
+	const needed = G.lots.reduce((n, l) => n + (l.hot ? CONFIG.dealerCardsForHotLot : 1), 0);
+	return random.Shuffle(Array.from({ length: Math.ceil(needed / CONFIG.dealerCards.length) }, () => CONFIG.dealerCards).flat());
+}
 
 function startAuction(c: MoveCtx) {
 	const { G, random } = c;
 	G.stage = 'auction';
-	G.dealerDeck = random.Shuffle([...CONFIG.dealerCards]);
+	G.dealerDeck = dealerDeck(G, random);
 	G.auctionResults = [];
 	// Lowest rating nominates first; tied, whoever reached the line last.
 	const [first] = Object.values(G.players).sort((a, b) => a.rating - b.rating || b.lineOrder! - a.lineOrder!);
@@ -248,7 +268,7 @@ function nextNomination(c: MoveCtx, scheduled: string) {
 	const { G } = c;
 	const open = G.lots.filter((l) => l.status === 'open');
 	const canNominate = (s: string) => open.some((l) => RIDES[l.ride].minBid <= cashOf(G.players[s]));
-	const nominator = [scheduled, otherSeat(G, scheduled)].find(canNominate);
+	const nominator = around(G, scheduled).find(canNominate);
 	if (!nominator) {
 		if (open.length) {
 			for (const l of open) l.status = 'scrapped';
@@ -266,13 +286,14 @@ function resolveLot(c: MoveCtx) {
 	const { G } = c;
 	const a = G.auction!;
 	const lot = G.lots[a.lot!];
-	const cards = G.dealerDeck.splice(0, lot.hot ? CONFIG.dealerCardsForHotLot : 1);
-	const dealerBid = RIDES[lot.ride].minBid + Math.max(...cards);
+	const cards = usesDealer(G) ? G.dealerDeck.splice(0, lot.hot ? CONFIG.dealerCardsForHotLot : 1) : [];
+	const dealerBid = cards.length ? RIDES[lot.ride].minBid + Math.max(...cards) : null;
 	const bids = { ...a.bids };
 	// Highest bid; player ties go to whoever reached the line first, and players beat the Dealer on ties.
 	const [best] = seats(G).sort((x, y) => bids[y] - bids[x] || G.players[x].lineOrder! - G.players[y].lineOrder!);
-	const winner = bids[best] >= dealerBid ? best : null;
-	const price = winner ? bids[best] : dealerBid;
+	// Without the Dealer someone always wins, because the nominator has to bid.
+	const winner = dealerBid == null || bids[best] >= dealerBid ? best : null;
+	const price = winner ? bids[best] : dealerBid!;
 	G.auctionResults.push({ ride: lot.ride, hot: lot.hot, bids, dealerCards: cards, dealerBid, winner, price });
 	if (winner) {
 		const p = G.players[winner];
@@ -281,13 +302,13 @@ function resolveLot(c: MoveCtx) {
 		lot.status = 'sold';
 		lot.winner = winner;
 		lot.price = price;
-		log(G, winner, `won ${lot.ride} for $${price} (Dealer bid $${dealerBid})`);
+		log(G, winner, `won ${lot.ride} for $${price}${dealerBid == null ? '' : ` (Dealer bid $${dealerBid})`}`);
 	} else {
 		lot.status = 'dealer';
 		log(G, null, `The Scrap Dealer took ${lot.ride} with $${dealerBid}.`);
 	}
 	record(G, 'auctionResult', winner, { ride: lot.ride, hot: lot.hot, nominator: a.nominator, bids, dealerCards: cards, dealerBid, price });
-	nextNomination(c, otherSeat(G, a.scheduled));
+	nextNomination(c, around(G, a.scheduled)[1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -424,7 +445,7 @@ function toLongForm(name: string) {
 		client: false,
 		undoable: false,
 		redact: SECRET_MOVES.includes(name),
-		// Both players bid at once, so the second bid always arrives on an older state.
+		// Everyone bids at once, so later bids always arrive on an older state.
 		ignoreStaleStateID: SECRET_MOVES.includes(name),
 	};
 }
@@ -433,7 +454,11 @@ function toLongForm(name: string) {
 // Game
 // ---------------------------------------------------------------------------
 
-export function createInitialState(random: Random, numPlayers = 2): ParkState {
+const DEALER_OPTION = 'dealer';
+
+export function createInitialState(random: Random, numPlayers = CONFIG.minPlayers, setupData?: Record<string, unknown>): ParkState {
+	const auctions = CONFIG.weeks / CONFIG.quarterLength - 1;
+	const rideSets = Math.ceil((CONFIG.lotsPerAuction[numPlayers] * auctions) / USED_RIDES.length);
 	const ids = Array.from({ length: numPlayers }, (_, i) => String(i));
 	const firstPlayer = ids[random.Die(numPlayers) - 1];
 	const G: ParkState = {
@@ -446,10 +471,12 @@ export function createInitialState(random: Random, numPlayers = 2): ParkState {
 			]),
 		),
 		firstPlayer,
+		dealer: numPlayers <= CONFIG.dealerAlwaysAt || !!setupData?.[DEALER_OPTION],
 		quarter: 1,
-		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies - CONFIG.newRideCopiesRemoved])),
+		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies + CONFIG.extraRideCopies[numPlayers]])),
 		lots: [],
-		usedDeck: random.Shuffle(USED_RIDES.map((r) => r.name)),
+		// One full set after another, so repeats only turn up once every ride has been seen.
+		usedDeck: Array.from({ length: rideSets }, () => random.Shuffle(USED_RIDES.map((r) => r.name))).flat(),
 		dealerDeck: [],
 		auction: null,
 		auctionResults: [],
@@ -464,14 +491,16 @@ export function createInitialState(random: Random, numPlayers = 2): ParkState {
 	log(G, null, `Grand Opening shows: ${G.shows.join(', ')}.`);
 	revealLots(G, random);
 	log(G, firstPlayer, 'goes first');
-	record(G, 'setup', null, { firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: CONFIG });
+	record(G, 'setup', null, { players: numPlayers, dealer: G.dealer, firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: CONFIG });
 	return G;
 }
 
 export const AmusementParkGame: Game<ParkState> = {
 	name: 'amusement-park',
 	disableUndo: true,
-	setup: ({ random, ctx }) => createInitialState(random as unknown as Random, ctx.numPlayers),
+	minPlayers: CONFIG.minPlayers,
+	maxPlayers: CONFIG.maxPlayers,
+	setup: ({ random, ctx }, setupData?: Record<string, unknown>) => createInitialState(random as unknown as Random, ctx.numPlayers, setupData),
 	moves: Object.fromEntries(Object.keys(MOVES).map((name) => [name, toLongForm(name)])) as Game<ParkState>['moves'],
 	turn: {
 		order: {
@@ -505,9 +534,18 @@ export const gameDef = defineGame<ParkState>({
 	game: AmusementParkGame,
 	id: 'amusement-park',
 	displayName: 'Amusement Park',
-	description: 'Build the best-rated park before the Grand Opening. A 2-player playtest prototype.',
-	minPlayers: 2,
-	maxPlayers: 2,
+	description: 'Build the best-rated park before the Grand Opening. A playtest prototype for 2 to 4 players.',
+	minPlayers: CONFIG.minPlayers,
+	maxPlayers: CONFIG.maxPlayers,
+	setupOptions: [
+		{
+			type: 'boolean',
+			id: DEALER_OPTION,
+			label: 'Scrap Dealer with 3 or 4 players',
+			description: 'A rival bidder in every auction. Always on with 2 players.',
+			default: false,
+		},
+	],
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),
 	stripSecretInfo: stripSecrets,
 });

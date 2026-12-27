@@ -28,12 +28,17 @@ const loaded = computed(() => !!state.value?.players && props.playerID in state.
 const G = computed(() => state.value as ParkState);
 /** Undefined until the first sync (the template only renders once loaded). */
 const me = computed(() => G.value.players?.[props.playerID]);
-const opponent = computed(() => Object.values(G.value.players).find((p) => p.id !== props.playerID)!);
+/** Everyone else, in table order from my left. */
+const opponents = computed(() => {
+	const all = Object.values(G.value.players);
+	const i = all.findIndex((p) => p.id === props.playerID);
+	return [...all.slice(i + 1), ...all.slice(0, i)];
+});
 const acting = computed(() => (loaded.value ? actors(G.value) : []));
 const myMove = computed(() => acting.value.includes(props.playerID));
 const myTurn = computed(() => myMove.value && G.value.stage === 'play');
 
-const SEAT_COLORS: PlayerColor[] = ['red', 'blue'];
+const SEAT_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow'];
 const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? SEAT_COLORS[Number(seat)]];
 
 const status = computed(() => {
@@ -43,9 +48,9 @@ const status = computed(() => {
 		case 'over':
 			return 'The game is over.';
 		case 'opening':
-			return myMove.value ? 'Grand Opening: bid on the shows.' : `Waiting for ${nameOf(opponent.value.id)}'s show bids.`;
+			return myMove.value ? 'Grand Opening: bid on the shows.' : `Grand Opening: waiting for ${acting.value.map(nameOf).join(', ')}.`;
 		case 'auction':
-			if (!myMove.value) return `Auction: waiting for ${nameOf(opponent.value.id)}.`;
+			if (!myMove.value) return `Auction: waiting for ${acting.value.map(nameOf).join(', ')}.`;
 			return G.value.auction?.lot == null ? 'Auction: nominate a lot.' : 'Auction: make your bid.';
 		default:
 			return myMove.value ? 'Your turn.' : `${nameOf(acting.value[0])}'s turn.`;
@@ -184,6 +189,7 @@ onUnmounted(() => {
 			</section>
 
 			<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+				<div class="min-w-0 space-y-4">
 				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 					<div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
 						<h2 class="font-bold" :style="{ color: colorOf(playerID) }">Your park</h2>
@@ -219,6 +225,20 @@ onUnmounted(() => {
 					/>
 				</section>
 
+				<div class="grid gap-4 sm:grid-cols-2" :class="opponents.length > 2 && 'xl:grid-cols-3'">
+					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
+							<h2 class="font-bold" :style="{ color: colorOf(o.id) }">{{ nameOf(o.id) }}</h2>
+							<span class="text-sm">Income ${{ o.income }}</span>
+							<span class="text-sm">Rating {{ o.rating }}</span>
+							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
+						</div>
+						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to install: {{ o.held.join(', ') }}</p>
+						<ParkGrid :label="`${nameOf(o.id)}'s park`" :player="o" />
+					</section>
+				</div>
+				</div>
+
 				<aside class="space-y-4">
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3" :class="myTurn ? 'border-emerald-600/70' : 'border-slate-800'">
 						<h2 class="text-sm font-semibold text-slate-300">{{ myTurn ? 'Take an action' : 'New rides' }}</h2>
@@ -232,7 +252,7 @@ onUnmounted(() => {
 						</div>
 						<div v-if="me.held.length">
 							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to install</h3>
-							<button v-for="r in me.held" :key="r" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn" @click="start({ kind: 'ride', ride: r, held: true })">
+							<button v-for="(r, i) in me.held" :key="i" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn" @click="start({ kind: 'ride', ride: r, held: true })">
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
 							</button>
 						</div>
@@ -256,9 +276,9 @@ onUnmounted(() => {
 					<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">Grand Opening shows</h2>
 						<ul class="space-y-1 text-sm">
-							<li v-for="s in G.shows" :key="s" class="flex items-baseline justify-between gap-2">
+							<li v-for="s in G.shows" :key="s" class="flex flex-wrap items-baseline justify-between gap-x-2">
 								<span>{{ s }} <span class="text-xs text-slate-400">{{ showDef(s).needed }} open {{ showDef(s).type }}</span></span>
-								<span class="text-xs tabular-nums text-slate-300">You {{ openRides(me, showDef(s).type) }} · Them {{ openRides(opponent, showDef(s).type) }}</span>
+								<span class="text-xs tabular-nums text-slate-300">You: {{ openRides(me, showDef(s).type) }}<span v-for="o in opponents" :key="o.id" class="ml-2">{{ nameOf(o.id) }}: {{ openRides(o, showDef(s).type) }}</span></span>
 							</li>
 						</ul>
 					</section>
@@ -266,23 +286,12 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play' && G.lots.length" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">Next auction, week {{ quarterLine(G) }}</h2>
 						<ul class="space-y-2 text-sm">
-							<li v-for="l in G.lots" :key="l.ride" class="flex items-center gap-3">
+							<li v-for="(l, i) in G.lots" :key="i" class="flex items-center gap-3">
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="l.ride" :cell="6" /></span>
 								<RideStats :ride="l.ride" class="flex-1" />
 								<span class="text-right text-xs text-slate-400">min ${{ RIDES[l.ride].minBid }}<span v-if="l.hot" class="block font-semibold text-orange-400">Hot</span></span>
 							</li>
 						</ul>
-					</section>
-
-					<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
-							<h2 class="font-bold" :style="{ color: colorOf(opponent.id) }">{{ nameOf(opponent.id) }}</h2>
-							<span class="text-sm">Income ${{ opponent.income }}</span>
-							<span class="text-sm">Rating {{ opponent.rating }}</span>
-							<span v-if="opponent.cash != null" class="text-sm">Cash ${{ opponent.cash }}</span>
-						</div>
-						<p v-if="opponent.held.length" class="mb-2 text-xs text-slate-400">Waiting to install: {{ opponent.held.join(', ') }}</p>
-						<ParkGrid :label="`${nameOf(opponent.id)}'s park`" :player="opponent" />
 					</section>
 
 					<ParkLog :lines="G.log" :name-of="nameOf" :color-of="colorOf" />

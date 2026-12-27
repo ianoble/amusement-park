@@ -30,7 +30,7 @@ const order = computed(() => ranking(props.G));
 				<li v-for="(r, i) in G.showResults" :key="r.show" class="rounded-lg border border-slate-700 px-3 py-2 text-sm">
 					<p class="font-semibold">{{ r.show }}</p>
 					<p v-if="i < revealed" class="text-slate-300">
-						<template v-for="(b, s) in r.bids" :key="s">{{ nameOf(String(s)) }} ${{ b }} · </template>
+						<template v-for="(b, s) in r.bids" :key="s">{{ nameOf(String(s)) }} <span class="mr-3">${{ b }}</span></template>
 						<strong v-if="r.winner" :style="{ color: colorOf(r.winner) }">{{ nameOf(r.winner) }} +{{ CONFIG.showRating }} rating</strong>
 						<span v-else>no winner</span>
 					</p>

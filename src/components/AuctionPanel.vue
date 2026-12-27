@@ -15,7 +15,9 @@ const myMove = computed(() => actors(props.G).includes(props.me));
 const lot = computed(() => (auction.value.lot == null ? null : props.G.lots[auction.value.lot]));
 const cash = computed(() => props.G.players[props.me].cash ?? 0);
 const nominating = computed(() => auction.value.nominator === props.me);
-const opponent = computed(() => Object.keys(props.G.players).find((s) => s !== props.me)!);
+const others = computed(() => Object.keys(props.G.players).filter((s) => s !== props.me));
+const list = (seats: string[]) => seats.map(props.nameOf).join(', ');
+const decided = computed(() => others.value.filter((s) => auction.value.bids[s] !== undefined));
 
 const amount = ref(0);
 watch(
@@ -37,7 +39,7 @@ const heading = computed(() => {
 		<ul class="grid gap-2 sm:grid-cols-2">
 			<li
 				v-for="(l, i) in G.lots"
-				:key="l.ride"
+				:key="i"
 				class="flex items-center gap-3 rounded-lg border p-3"
 				:class="[i === auction.lot ? 'border-amber-300 bg-amber-950/40' : 'border-slate-700 bg-slate-950/40', l.status !== 'open' && 'opacity-50']"
 			>
@@ -71,10 +73,10 @@ const heading = computed(() => {
 				<button v-if="!nominating" type="button" class="btn-quiet" @click="emit('act', 'bid', 0)">Pass</button>
 				<p v-if="problem !== true" class="w-full text-sm text-red-300">{{ problem }}</p>
 				<p v-if="nominating" class="w-full text-xs text-slate-400">You nominated this lot, so you must bid.</p>
-				<p v-if="auction.bids[opponent] !== undefined" class="w-full text-xs text-slate-400">{{ nameOf(opponent) }} has decided.</p>
+				<p v-if="decided.length" class="w-full text-xs text-slate-400">Already decided: {{ list(decided) }}.</p>
 			</form>
 			<p v-else class="text-sm text-slate-300">
-				{{ auction.bids[me] ? `You bid $${auction.bids[me]}.` : 'You passed.' }} Waiting for {{ nameOf(opponent) }}.
+				{{ auction.bids[me] ? `You bid $${auction.bids[me]}.` : 'You passed.' }} Waiting for {{ list(others.filter((s) => !decided.includes(s))) }}.
 			</p>
 		</template>
 	</section>

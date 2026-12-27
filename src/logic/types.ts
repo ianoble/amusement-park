@@ -60,14 +60,15 @@ export interface AuctionResult {
 	ride: string;
 	hot: boolean;
 	bids: Record<string, number>;
+	/** Empty, with a null bid, when the Dealer isn't playing. */
 	dealerCards: number[];
-	dealerBid: number;
+	dealerBid: number | null;
 	winner: string | null;
 	price: number;
 }
 
 export interface AuctionState {
-	/** Whose turn it is to nominate in the alternation. */
+	/** Whose turn it is to nominate, going around the table. */
 	scheduled: string;
 	/** Who actually nominates (differs if the scheduled player can't afford a lot). */
 	nominator: string;
@@ -107,6 +108,8 @@ export interface ParkState extends BaseGameState {
 	stage: Stage;
 	players: Record<string, PlayerState>;
 	firstPlayer: string;
+	/** Whether the Scrap Dealer bids. */
+	dealer: boolean;
 	/** 1 to 4. */
 	quarter: number;
 	/** New rides left to build. */

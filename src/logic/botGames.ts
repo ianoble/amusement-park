@@ -5,8 +5,8 @@ import { newGame } from './testUtils';
 import type { ParkState } from './types';
 
 /** Test helper: play one full bot-vs-bot game, checking every step. Returns the final state. */
-export function playBotGame(seed: string): ParkState {
-	const g = newGame(seed);
+export function playBotGame(seed: string, numPlayers = 2, setupData?: Record<string, unknown>): ParkState {
+	const g = newGame(seed, numPlayers, setupData);
 	for (let n = 0; n < 500 && g.G().stage !== 'over'; n++) {
 		const s = g.cur();
 		const d = botDecision(stripSecrets(g.G(), s) as ParkState, s)!;
@@ -19,7 +19,8 @@ export function playBotGame(seed: string): ParkState {
 	}
 	expect(g.G().stage).toBe('over');
 	if (process.env.BOT_STATS) {
-		const [w, l] = ranking(g.G()).map(g.p);
+		const all = ranking(g.G()).map(g.p);
+		const [w, l] = [all[0], all[all.length - 1]];
 		console.log(`${seed}: ${w.rating}-${l.rating}, rides ${w.rides.filter((r) => r.open).length}-${l.rides.filter((r) => r.open).length}, moves ${g.state()._stateID}`);
 	}
 	return g.G();

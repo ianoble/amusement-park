@@ -5,10 +5,11 @@ import { actors, gameDef } from './game';
 import type { ParkState, PlayerState } from './types';
 
 /** A local game with a test-only `tweak` move for setting up positions. */
-export function newGame(seed = 'test') {
+export function newGame(seed = 'test', numPlayers = 2, setupData?: Record<string, unknown>) {
 	const game = {
 		...gameDef.game,
 		seed,
+		setup: (c: never) => (gameDef.game.setup as unknown as (c: never, s?: Record<string, unknown>) => ParkState)(c, setupData),
 		moves: { ...gameDef.game.moves, tweak: ({ G, events }: { G: ParkState; events: { endTurn: (a: { next: string }) => void } }, fn: (G: ParkState) => void) => {
 				fn(G);
 				// The change may alter who acts next.
@@ -16,7 +17,7 @@ export function newGame(seed = 'test') {
 			},
 		},
 	};
-	const client = Client({ game, numPlayers: 2 } as unknown as Parameters<typeof Client>[0]);
+	const client = Client({ game, numPlayers } as unknown as Parameters<typeof Client>[0]);
 	client.start();
 	const state = () => client.getState()!;
 	const G = () => state().G as unknown as ParkState;

@@ -22,11 +22,18 @@ export const CONFIG = {
 	runParkWeeks: 1,
 	runParkCash: 2,
 
-	/** Copies of each new ride removed in a 2-player game. */
-	newRideCopiesRemoved: 1,
+	minPlayers: 2,
+	maxPlayers: 4,
+	/** Added to every new ride's `copies`, by player count. */
+	extraRideCopies: { 2: -1, 3: 0, 4: 1 } as Record<number, number>,
+	/** By player count. Used rides repeat once all 12 have been dealt. */
+	lotsPerAuction: { 2: 4, 3: 6, 4: 8 } as Record<number, number>,
 
-	lotsPerAuction: 4,
+	/** The Scrap Dealer always plays with this many players; with more, it's an option when creating the game. */
+	dealerAlwaysAt: 2,
+	/** Hot lots only matter to the Dealer, so there are none without it. */
 	hotLots: 1,
+	/** The deck is doubled if an auction could need more cards than this. */
 	dealerCards: [0, 0, 1, 2, 3, 5],
 	/** Cards the Dealer flips for a hot lot; the highest counts. */
 	dealerCardsForHotLot: 2,
@@ -58,7 +65,7 @@ export interface NewRide {
 	cost: number;
 	income: number;
 	rating: number;
-	/** Before the 2-player reduction. */
+	/** Before the adjustment for player count (CONFIG.extraRideCopies). */
 	copies: number;
 }
 

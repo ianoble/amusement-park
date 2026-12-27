@@ -10,8 +10,12 @@ const emit = defineEmits<{ act: [name: string, ...args: unknown[]] }>();
 
 const cash = computed(() => props.G.players[props.me].cash ?? 0);
 const mine = computed(() => qualifiedShows(props.G, props.me));
-const opponent = computed(() => Object.keys(props.G.players).find((s) => s !== props.me)!);
-const theirs = computed(() => qualifiedShows(props.G, opponent.value));
+const others = computed(() => Object.keys(props.G.players).filter((s) => s !== props.me));
+/** Who else can bid on a show, in words. */
+function rivals(show: string) {
+	const names = others.value.filter((s) => qualifiedShows(props.G, s).includes(show)).map(props.nameOf);
+	return names.length ? `Also qualified: ${names.join(', ')}.` : 'Nobody else qualifies.';
+}
 const split = reactive<Record<string, number>>(Object.fromEntries(props.G.shows.map((s) => [s, 0])));
 const total = computed(() => Object.values(split).reduce((n, b) => n + (b || 0), 0));
 const clean = computed(() => Object.fromEntries(Object.entries(split).map(([s, b]) => [s, b === ('' as unknown) ? 0 : b])));
@@ -29,7 +33,7 @@ const problem = computed(() => checkMove(props.G, props.me, 'commitShows', [clea
 					<span class="block text-xs text-slate-400">
 						Needs {{ showDef(s).needed }} open {{ showDef(s).type }}.
 						{{ mine.includes(s) ? 'You qualify.' : "You don't qualify." }}
-						{{ theirs.includes(s) ? `${nameOf(opponent)} qualifies too.` : `${nameOf(opponent)} doesn't.` }}
+						{{ rivals(s) }}
 					</span>
 				</label>
 				<span class="text-slate-400">$</span>
@@ -41,6 +45,6 @@ const problem = computed(() => checkMove(props.G, props.me, 'commitShows', [clea
 				<span v-if="problem !== true" class="text-sm text-red-300">{{ problem }}</span>
 			</div>
 		</form>
-		<p v-else class="text-sm text-slate-300">{{ mine.length ? 'Your bids are in.' : "Your park doesn't qualify for any show." }} Waiting for {{ nameOf(opponent) }}.</p>
+		<p v-else class="text-sm text-slate-300">{{ mine.length ? 'Your bids are in.' : "Your park doesn't qualify for any show." }} Waiting for {{ actors(G).map(nameOf).join(', ') }}.</p>
 	</section>
 </template>
