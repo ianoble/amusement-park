@@ -637,3 +637,21 @@ describe('secrets over the network path', () => {
 		expect(checkMove(old, '0', 'rest', [])).toMatch(/earlier rules/);
 	});
 });
+
+describe('choosing maps', () => {
+	it('is off unless the host turns it on', () => {
+		const g = newGame('m', 2, true);
+		expect(checkMove(g.G(), '0', 'keepVision', [g.p('0').visionsDealt[0], 'Lakeside'])).toMatch(/map/);
+		g.must('0', 'keepVision', g.p('0').visionsDealt[0]);
+		expect([g.p('0').map, g.p('0').cash]).toEqual(['Standard', 12]);
+	});
+	it('each player picks one, unseen until everyone has, and starts with its cash', () => {
+		const g = newGame('m', 2, true, true);
+		expect(checkMove(g.G(), '0', 'keepVision', [g.p('0').visionsDealt[0], 'Moon'])).toMatch(/map/);
+		g.must('0', 'keepVision', g.p('0').visionsDealt[0], 'Lakeside');
+		const seen = () => (stripSecrets(g.G(), '1') as ParkState).players['0'].map;
+		expect([g.p('0').cash, seen(), g.G().log.some((l) => l.text.includes('Lakeside'))]).toEqual([9, undefined, false]);
+		g.must('1', 'keepVision', g.p('1').visionsDealt[0], 'Two Gates');
+		expect([seen(), g.p('1').cash, g.G().log.filter((l) => l.text.includes('map')).length]).toEqual(['Lakeside', 9, 2]);
+	});
+});

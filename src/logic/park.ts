@@ -1,11 +1,28 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CIRCLES, CONFIG, LANDMARKS, LANDMARK_RATING, PATH_PIECES, RIDES, STALL_CASH, type Circle, type RideDef, type RideType } from '../data/gameConfig';
+import { CONFIG, LANDMARK_RATING, MAPS, PATH_PIECES, RIDES, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
 
+type OnMap = Pick<PlayerState, 'map'>;
+export const mapOf = (park: OnMap) => MAPS[park.map ?? 'Standard'];
+
+const keysOf = (cells: Cell[]) => new Set(cells.map((c) => cellKey(...c)));
+const LAND = Object.fromEntries(
+	Object.entries(MAPS).map(([id, m]) => [
+		id,
+		{
+			names: new Map(m.landmarks.flatMap((l) => l.cells.map((c) => [cellKey(...c), l.name] as const))),
+			gate: keysOf(m.gates.flat()),
+			docks: keysOf(m.docks ?? []),
+			lake: keysOf(m.docks ? m.landmarks.filter((l) => l.name === 'Lake').flatMap((l) => l.cells) : []),
+		},
+	]),
+) as Record<MapId, { names: Map<string, string>; gate: Set<string>; docks: Set<string>; lake: Set<string> }>;
+const land = (park: OnMap) => LAND[park.map ?? 'Standard'];
+
 /** Landmark name by square. Nothing can ever be placed on these. */
-export const LANDMARK_AT = new Map(LANDMARKS.flatMap((l) => l.cells.map(([r, c]) => [cellKey(r, c), l.name] as const)));
+export const landmarkAt = (park: OnMap) => land(park).names;
 
 /** A ride's squares after flipping (left-right) and then turning clockwise, from [0, 0]. */
 export function shapeCells(shape: string[], rotation: number, flipped: boolean): Cell[] {
@@ -27,13 +44,13 @@ export function pieceCells(name: string, p: Placement): Cell[] {
 	return shapeCells(pathPiece(name)!.shape, p.rotation, p.flipped).map(([r, c]) => [r + p.row, c + p.col]);
 }
 
-type Park = Pick<PlayerState, 'rides' | 'paths' | 'pathPieces' | 'lockedRows'>;
+type Park = Pick<PlayerState, 'rides' | 'paths' | 'pathPieces' | 'lockedRows' | 'map'>;
 
 export const lockedRows = (park: Park) => park.lockedRows;
 
 /** Squares that can't be built on: landmarks and everything already placed. */
 export function occupied(park: Park): Set<string> {
-	return new Set([...LANDMARK_AT.keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
+	return new Set([...landmarkAt(park).keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
 }
 
 /** Your rides that a used ride on these squares would have to replace. New rides and stalls can't replace anything. */
@@ -57,13 +74,13 @@ export function checkCells(park: Park, cells: Cell[], path = false): true | stri
 	for (const [r, c] of cells) {
 		if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= CONFIG.gridRows || c >= CONFIG.gridCols) return "That doesn't fit in the park";
 		if (r < lockedRows(park)) return 'That row is still locked';
-		const landmark = LANDMARK_AT.get(cellKey(r, c));
+		const landmark = landmarkAt(park).get(cellKey(r, c));
 		if (landmark) return `The ${landmark.toLowerCase()} can't be built on`;
 		if (taken.has(cellKey(r, c))) return 'That overlaps something already there';
 	}
 	if (!path) {
-		const covered = [...park.rides.flatMap((r) => r.cells), ...cells].filter(([r, c]) => isGate(r, c));
-		if (covered.length >= CONFIG.gateCols.length) return 'That would cover the whole gate. Leave a square for a path';
+		const covered = keysOf([...park.rides.flatMap((r) => r.cells), ...cells]);
+		if (mapOf(park).gates.some((gate) => gate.every((c) => covered.has(cellKey(...c))))) return 'That would cover the whole gate. Leave a square for a path';
 	}
 	return true;
 }
@@ -78,7 +95,7 @@ export function checkPath(park: Park, cells: Cell[]): true | string {
 	return long ? `No more than ${CONFIG.maxPathRun} path squares in a row` : true;
 }
 
-export const isGate = (r: number, c: number) => r === CONFIG.gridRows - 1 && CONFIG.gateCols.includes(c);
+export const isGate = (park: OnMap, r: number, c: number) => land(park).gate.has(cellKey(r, c));
 
 export const neighbours = ([r, c]: Cell): Cell[] => [
 	[r - 1, c],
@@ -87,18 +104,23 @@ export const neighbours = ([r, c]: Cell): Cell[] => [
 	[r, c + 1],
 ];
 
-/** Path squares (and finished rides that count as path) joined edge to edge to the gate. */
-export function connectedPaths(park: Park): Set<string> {
+/** Boats only leave from a dock, but they stop anywhere on the shore. */
+const canStep = ({ docks, lake }: { docks: Set<string>; lake: Set<string> }, from: string, to: string) => !lake.has(to) || docks.has(from) || lake.has(from);
+
+/** Path squares (and finished rides that count as path) joined edge to edge to a gate, with the lake too once the ferry runs. */
+export function connectedPaths(park: Park, gate: Set<string> = land(park).gate): Set<string> {
+	const here = land(park);
 	const path = new Map<string, Cell>();
 	for (const cell of park.paths) path.set(cellKey(...cell), cell);
 	for (const r of park.rides) if (r.built && RIDES[r.ride].countsAsPath) for (const cell of r.cells) path.set(cellKey(...cell), cell);
 	const seen = new Set<string>();
-	const queue = [...path.values()].filter(([r, c]) => isGate(r, c));
+	const queue = [...path.values()].filter((c) => gate.has(cellKey(...c)));
 	queue.forEach((c) => seen.add(cellKey(...c)));
 	while (queue.length) {
-		for (const n of neighbours(queue.pop()!)) {
+		const at = queue.pop()!;
+		for (const n of neighbours(at)) {
 			const k = cellKey(...n);
-			if (path.has(k) && !seen.has(k)) {
+			if ((path.has(k) || here.lake.has(k)) && canStep(here, cellKey(...at), k) && !seen.has(k)) {
 				seen.add(k);
 				queue.push(n);
 			}
@@ -107,20 +129,34 @@ export function connectedPaths(park: Park): Set<string> {
 	return seen;
 }
 
+/** A path reaches a dock, so the whole lake counts as path. */
+export const ferryRuns = (park: Park) => {
+	const [water] = land(park).lake;
+	return !!water && connectedPaths(park).has(water);
+};
+
+/** Whether one unbroken path joins every gate. */
+function gatesJoined(park: Park): boolean {
+	const [first, ...others] = mapOf(park).gates;
+	const reached = connectedPaths(park, keysOf(first));
+	return others.every((gate) => gate.some((c) => reached.has(cellKey(...c))));
+}
+
 function meetsBeside(def: RideDef, other: RideDef): boolean {
 	return !!def.beside && (def.beside.type ? other.type === def.beside.type : other.name === def.beside.ride);
 }
 
 /** Circles these squares would gain a player who places a ride or stall there. */
-export function newCircles(p: Pick<PlayerState, 'circles'>, cells: Cell[]): Circle[] {
+export function newCircles(p: Pick<PlayerState, 'circles' | 'map'>, cells: Cell[]): Circle[] {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
-	return CIRCLES.filter(({ cell }) => keys.has(cellKey(...cell)) && !p.circles.includes(cellKey(...cell)));
+	return mapOf(p).circles.filter(({ cell }) => keys.has(cellKey(...cell)) && !p.circles.includes(cellKey(...cell)));
 }
 
 const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => edge.has(cellKey(...c)));
 
 /** Recompute which rides are open, what each one pays, and the player's rating. Not for use once the Grand Opening starts. */
 export function refreshPark(p: PlayerState): void {
+	const { landmarks: marks, street } = mapOf(p);
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
 	for (const r of p.rides) if (r.built) for (const cell of r.cells) owner.set(cellKey(...cell), r.uid);
@@ -132,14 +168,18 @@ export function refreshPark(p: PlayerState): void {
 		r.open = r.built && (!!def.noPath || [...edge].some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c)))));
 		// Quirks look at any finished neighbour, open or not, and apply once.
 		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
-		const landmarks = LANDMARKS.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
+		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
 		r.rating = r.open ? def.rating + landmarks + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
 		const edge = edges.get(r.uid)!;
 		if (def.type === 'Stall') r.income = r.open ? STALL_CASH * p.rides.filter((o) => o.open && RIDES[o.ride].type !== 'Stall' && o.cells.some((c) => edge.has(cellKey(...c)))).length : 0;
-		else r.income = r.open ? def.income + LANDMARKS.reduce((n, l) => n + (l.previewCash && besideLandmark(edge, l.cells) ? l.previewCash : 0), 0) : 0;
+		else r.income = r.open ? def.income + marks.reduce((n, l) => n + (l.previewCash && besideLandmark(edge, l.cells) ? l.previewCash : 0), 0) : 0;
+	}
+	if (street && !p.linked && gatesJoined(p)) {
+		p.linked = true;
+		p.circleRating += street;
 	}
 	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.circleRating;
 }
@@ -178,10 +218,15 @@ export function demolish(p: PlayerState, cells: Cell[]): void {
  */
 export function pathsNeeded(park: Park): Map<string, number> {
 	const free = new Set(park.paths.map((c) => cellKey(...c)));
-	const blocked = new Set<string>(LANDMARK_AT.keys());
+	const here = land(park);
+	const blocked = new Set<string>(here.names.keys());
+	for (const k of here.lake) {
+		blocked.delete(k);
+		free.add(k);
+	}
 	for (const r of park.rides) for (const c of r.cells) (RIDES[r.ride].countsAsPath ? free : blocked).add(cellKey(...c));
 	const cost = new Map<string, number>();
-	let layer: Cell[] = CONFIG.gateCols.map((c): Cell => [CONFIG.gridRows - 1, c]);
+	let layer: Cell[] = mapOf(park).gates.flat();
 	// Each pass settles every square that takes `n` new squares, then queues those that take one more.
 	const dear: Cell[][] = [[]];
 	for (let n = 0; n < dear.length; n++) {
@@ -197,7 +242,7 @@ export function pathsNeeded(park: Park): Map<string, number> {
 				continue;
 			}
 			cost.set(k, n);
-			layer.push(...neighbours(cell));
+			layer.push(...neighbours(cell).filter((n) => canStep(here, k, cellKey(...n))));
 		}
 	}
 	return cost;

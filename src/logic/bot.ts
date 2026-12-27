@@ -1,8 +1,8 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, JOBS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove, isWinter, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkPath, checkRide, connectedPaths, isGate, lockedRows, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -12,6 +12,9 @@ export interface BotMove {
 
 /** Path plans worth checking for a ride that would then fit. */
 const PLANS_TRIED = 15;
+
+/** Last season in which it's worth heading for a dock or the other gate. */
+const SPECIAL_BY = 2;
 
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
@@ -94,6 +97,8 @@ function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Plac
 interface PathPlan extends BotMove {
 	cells: Cell[];
 	score: number;
+	/** Gets nearer to a dock or the other gate. */
+	closer: boolean;
 }
 /** Every way to extend the path with a face-up piece or loose squares, best first: the most new ground within 2 squares, a little for going further back, and not over bonus circles. */
 function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[] {
@@ -110,18 +115,27 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 		...[...new Set(G.pathShop)].flatMap((name) => orientations(pathPiece(name)!.shape).map((o) => ({ name, ...o }))),
 		...['XX', 'X'].flatMap((shape) => orientations([shape]).map((o) => ({ name: null, ...o }))),
 	];
+	// Head for a dock, or for the gate that isn't joined up yet.
+	const { docks = [], gates } = mapOf(p);
+	const goals = ferryRuns(p) ? [] : docks.filter((c) => !taken.has(cellKey(...c)));
+	const unjoined = gates.length > 1 && !p.linked ? gates.filter((g) => !g.some((c) => connected.has(cellKey(...c)))) : [];
+	if (unjoined.length === 1) goals.push(...unjoined[0]);
+	const away = (cells: Cell[]) => (goals.length ? Math.min(...cells.flatMap(([r, c]) => goals.map(([y, x]) => Math.abs(r - y) + Math.abs(c - x)))) : 0);
+	const start = away(p.paths.length ? p.paths.filter((c) => connected.has(cellKey(...c))) : gates[0]);
 	const out: PathPlan[] = [];
 	for (const { name, rotation, flipped, cells: shape } of shapes)
 		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
 			for (let col = 0; col < CONFIG.gridCols; col++) {
 				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
 				if (cells.some(([r, c]) => r >= CONFIG.gridRows || c >= CONFIG.gridCols || taken.has(cellKey(r, c)))) continue;
-				if (!cells.some((c) => isGate(...c) || neighbours(c).some((n) => connected.has(cellKey(...n))))) continue;
+				if (!cells.some((c) => isGate(p, ...c) || neighbours(c).some((n) => connected.has(cellKey(...n))))) continue;
+				// Carry on from the first gate instead of starting again at the other.
+				if (unjoined.length === 1 && !cells.some((c) => neighbours(c).some((n) => connected.has(cellKey(...n))))) continue;
 				if (checkPath(p, cells) !== true) continue;
 				const ground = near(cells, new Set(served));
 				for (const c of cells) ground.delete(cellKey(...c));
-				const score = ground.size - served.size + 0.4 * (CONFIG.gridRows - 1 - Math.min(...cells.map(([r]) => r))) - 1.5 * newCircles(p, cells).length + rand() * 0.3;
-				out.push({ ...(name ? { move: 'layPiece', args: [name, { row, col, rotation, flipped }] } : { move: 'layPaths', args: [cells] }), cells, score });
+				const score = ground.size - served.size + 0.4 * (CONFIG.gridRows - 1 - Math.min(...cells.map(([r]) => r))) - 1.5 * newCircles(p, cells).length + (docks.length ? 2 : 1) * Math.max(0, start - away(cells)) + rand() * 0.3;
+				out.push({ ...(name ? { move: 'layPiece', args: [name, { row, col, rotation, flipped }] } : { move: 'layPaths', args: [cells] }), cells, score, closer: away(cells) < start });
 			}
 	return out.sort((a, b) => b.score - a.score);
 }
@@ -138,6 +152,12 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 	const best = pickGuests(me, G.town, 1)[0];
 	const advertise: BotMove = { move: 'advertise', args: [best] };
 	if (best && countGuests(me.line) < Math.min(CONFIG.lineLimit, openSeats(me)) && ok(advertise)) return advertise;
+
+	// The map's special rule pays best early, once there's a ride to earn with.
+	if (G.quarter <= SPECIAL_BY && me.rides.length) {
+		const plan = pathPlans(G, me, rand).find((x) => x.closer);
+		if (plan) return lay(plan);
+	}
 
 	const options: { m: BotMove; score: number }[] = [];
 	const consider = (move: string, ride: string, cost: number) => {
@@ -204,7 +224,7 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 
 	if (G.stage === 'setup') {
 		const easiest = ['Something for Everyone', 'Storybook Park', 'Second Chances', 'Full House', 'Thrill Capital', 'Family Favorite'];
-		return { move: 'keepVision', args: [[...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0]] };
+		return { move: 'keepVision', args: [[...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0], ...(G.chooseMaps ? [Object.keys(MAPS)[Math.floor(rand() * Object.keys(MAPS).length)]] : [])] };
 	}
 	if (G.stage === 'play') {
 		if (overLimit(me)) return { move: 'returnGuests', args: [pickGuests(me, GUEST_TYPES.flatMap((t) => Array<GuestType>(me.line[t]).fill(t)), overLimit(me), false)] };

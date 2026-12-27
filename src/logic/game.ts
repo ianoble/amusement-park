@@ -1,9 +1,9 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, NEW_RIDES, PATH_PIECES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId } from '../data/gameConfig';
+import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, PATH_PIECES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
-import { cellKey, checkDemolish, checkPath, checkRide, demolish, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark } from './park';
+import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
@@ -183,6 +183,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		}
 		case 'keepVision':
 			if (G.stage !== 'setup') return 'Visions are chosen before the game';
+			if (args[1] !== undefined && !(G.chooseMaps && Object.hasOwn(MAPS, String(args[1])))) return "That map isn't in this game";
 			return me.visionsDealt.includes(String(args[0])) ? true : 'You were not dealt that vision';
 		case 'seatGuests': {
 			if (G.stage !== 'morning') return 'It is not opening morning';
@@ -280,10 +281,12 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 		log(G, p.id, isWinter(G) ? `will not finish ${ride.ride} before the Grand Opening` : `has ${plural(left, 'week')} left on ${ride.ride}, to finish next season`);
 		return;
 	}
+	const logMap = watchMap(G, p);
 	ride.built = true;
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
 	refreshPark(p);
 	log(G, p.id, ride.open ? `opened ${ride.ride}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
+	logMap();
 	logOpenings(G, p, wasOpen, uid);
 }
 
@@ -295,6 +298,15 @@ function drawToLine(G: ParkState, p: PlayerState, n: number): GuestType[] {
 
 function refillTown(G: ParkState) {
 	while (G.town.length < CONFIG.townSize && G.bag.length) G.town.push(G.bag.pop()!);
+}
+
+/** Remember where a map's special rule stands, and log it if the park has just set it off. */
+function watchMap(G: ParkState, p: PlayerState): () => void {
+	const before = { ferry: ferryRuns(p), linked: p.linked };
+	return () => {
+		if (!before.ferry && ferryRuns(p)) log(G, p.id, 'started the ferry: the whole lake counts as path');
+		if (!before.linked && p.linked) log(G, p.id, `joined both gates (+${MAPS[p.map!].street} rating)`);
+	};
 }
 
 function logOpenings(G: ParkState, p: PlayerState, wasOpen: Set<string>, skip?: string) {
@@ -607,10 +619,12 @@ function refreshPathShop(G: ParkState) {
 function layPath({ G, playerID }: MoveCtx, cells: Cell[], text: string) {
 	const p = G.players[playerID];
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
+	const logMap = watchMap(G, p);
 	p.paths.push(...cells.map(([r, c]): Cell => [r, c]));
 	refreshPark(p);
 	advance(G, p, CONFIG.pathWeeks);
 	log(G, p.id, text);
+	logMap();
 	logOpenings(G, p, wasOpen);
 }
 
@@ -742,13 +756,16 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'winterJob', p.id, { job: id, choice });
 		afterAction(c);
 	},
-	keepVision(c, name: string) {
+	keepVision(c, name: string, map: MapId = 'Standard') {
 		const { G } = c;
 		const p = G.players[c.playerID];
 		p.vision = name;
-		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt });
+		p.map = map;
+		p.cash = MAPS[map].cash;
+		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt, map });
 		if (!actors(G).length) {
 			G.stage = 'play';
+			if (G.chooseMaps) for (const s of seats(G)) log(G, s, `builds on the ${G.players[s].map} map`);
 			log(G, null, 'Everyone has a secret vision. Spring begins.');
 		}
 		passControl(c);
@@ -820,7 +837,7 @@ function toLongForm(name: string) {
 // Game
 // ---------------------------------------------------------------------------
 
-export function createInitialState(random: Random, numPlayers = CONFIG.minPlayers): ParkState {
+export function createInitialState(random: Random, numPlayers = CONFIG.minPlayers, chooseMaps = false): ParkState {
 	const ids = Array.from({ length: numPlayers }, (_, i) => String(i));
 	const firstPlayer = ids[random.Die(numPlayers) - 1];
 	const bag = random.Shuffle(GUEST_TYPES.flatMap((t) => Array<GuestType>(CONFIG.bag[numPlayers][t]).fill(t)));
@@ -863,6 +880,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 			]),
 		),
 		firstPlayer,
+		chooseMaps,
 		dealer: numPlayers <= CONFIG.dealerUpTo,
 		quarter: 1,
 		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies + CONFIG.extraRideCopies[numPlayers]])),
@@ -900,7 +918,7 @@ export const AmusementParkGame: Game<ParkState> = {
 	disableUndo: true,
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
-	setup: ({ random, ctx }) => createInitialState(random as unknown as Random, ctx.numPlayers),
+	setup: ({ random, ctx }, setupData?: { maps?: boolean }) => createInitialState(random as unknown as Random, ctx.numPlayers, setupData?.maps === true),
 	moves: Object.fromEntries(Object.keys(MOVES).map((name) => [name, toLongForm(name)])) as Game<ParkState>['moves'],
 	turn: {
 		order: {
@@ -923,7 +941,7 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 	const hideBids = (bids: Record<string, number>) => Object.fromEntries(Object.entries(bids).map(([s, b]) => [s, s === viewer ? b : HIDDEN]));
 	return {
 		...G,
-		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined }])),
+		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined, ...(G.stage === 'setup' && { map: undefined }) }])),
 		usedDeck: [],
 		pathPile: [],
 		dealerDeck: [],
@@ -944,6 +962,7 @@ export const gameDef = defineGame<ParkState>({
 	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 to 5 players.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
+	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'Each player picks the Standard, Lakeside or Two Gates map. Best after a game or two on the standard map.', default: false }],
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),
 	stripSecretInfo: stripSecrets,
 });

@@ -1,5 +1,5 @@
 import type { BaseGameState } from '@engine/client';
-import type { GuestType, Guests, JobId } from '../data/gameConfig';
+import type { GuestType, Guests, JobId, MapId } from '../data/gameConfig';
 
 export type PlayerColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple';
 export const PLAYER_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow', 'purple'];
@@ -45,6 +45,10 @@ export interface Score {
 
 export interface PlayerState {
 	id: string;
+	/** Which land the park is on: the standard map if missing. */
+	map?: MapId;
+	/** Has gained the rating for joining the gates. */
+	linked?: boolean;
 	/** null when hidden from the viewer. */
 	cash: number | null;
 	week: number;
@@ -153,6 +157,8 @@ export interface ParkState extends BaseGameState {
 	rules: number;
 	players: Record<string, PlayerState>;
 	firstPlayer: string;
+	/** Everyone picks a map along with their vision. */
+	chooseMaps?: boolean;
 	/** Whether the Scrap Dealer bids. */
 	dealer: boolean;
 	/** 1 to 4. */

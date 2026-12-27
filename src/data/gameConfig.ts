@@ -14,6 +14,7 @@ export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
 	rules: 7,
 
+	/** On the standard map. */
 	startingCash: 12,
 	weeks: 52,
 	quarterLength: 13,
@@ -24,8 +25,6 @@ export const CONFIG = {
 	lockedBackRows: 2,
 	unlockRowCost: 6,
 	unlockRowWeeks: 1,
-	/** Columns of the front (bottom) row that count as the gate. Rides and stalls can never cover them all. */
-	gateCols: [3, 4, 5, 6],
 
 	/** Shaped path pieces to choose from. */
 	piecesShown: 3,
@@ -114,14 +113,6 @@ export interface Landmark {
 	previewCash?: number;
 }
 
-export const LANDMARKS: Landmark[] = [
-	{ name: 'Pond', cells: [[3, 1], [3, 2], [4, 0], [4, 1], [4, 2]], boosts: 'Water' },
-	{ name: 'Rocks', cells: [[2, 7], [2, 8], [3, 8]], boosts: 'Thrill' },
-	{ name: 'Security', cells: [[8, 1]], boosts: 'Family' },
-	{ name: 'Restrooms', cells: [[6, 7], [6, 8]], previewCash: 1 },
-	{ name: 'Tree', cells: [[1, 3]] },
-	{ name: 'Tree', cells: [[8, 8]] },
-];
 export const LANDMARK_RATING = 1;
 
 export interface Circle {
@@ -133,16 +124,91 @@ export interface Circle {
 	skip?: number;
 }
 
-export const CIRCLES: Circle[] = [
-	{ cell: [2, 4], cash: 2 },
-	{ cell: [2, 0], guests: 1 },
-	{ cell: [5, 9], skip: 1 },
-	{ cell: [9, 9], cash: 2 },
-	{ cell: [1, 6], cash: 3 },
-	{ cell: [0, 1], cash: 5 },
-	{ cell: [0, 4], rating: 2 },
-	{ cell: [0, 8], guests: 2 },
-];
+export type MapId = 'Standard' | 'Lakeside' | 'Two Gates';
+
+export interface ParkMap {
+	/** Its special rule, if it has one. */
+	text: string;
+	cash: number;
+	landmarks: Landmark[];
+	circles: Circle[];
+	/** Squares at each gate. Rides and stalls can never cover all of one. */
+	gates: [number, number][][];
+	/** The ferry: a path from the gate on one of these squares turns the whole Lake into path. */
+	docks?: [number, number][];
+	/** Rating for joining all the gates with one path, once. */
+	street?: number;
+}
+
+export const MAPS: Record<MapId, ParkMap> = {
+	Standard: {
+		text: '',
+		cash: CONFIG.startingCash,
+		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
+		landmarks: [
+			{ name: 'Pond', cells: [[3, 1], [3, 2], [4, 0], [4, 1], [4, 2]], boosts: 'Water' },
+			{ name: 'Rocks', cells: [[2, 7], [2, 8], [3, 8]], boosts: 'Thrill' },
+			{ name: 'Security', cells: [[8, 1]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[6, 7], [6, 8]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 3]] },
+			{ name: 'Tree', cells: [[8, 8]] },
+		],
+		circles: [
+			{ cell: [2, 4], cash: 2 },
+			{ cell: [2, 0], guests: 1 },
+			{ cell: [5, 9], skip: 1 },
+			{ cell: [9, 9], cash: 2 },
+			{ cell: [1, 6], cash: 3 },
+			{ cell: [0, 1], cash: 5 },
+			{ cell: [0, 4], rating: 2 },
+			{ cell: [0, 8], guests: 2 },
+		],
+	},
+	Lakeside: {
+		text: 'The Ferry: once a path from your gate covers a dock, the whole lake counts as path, so every ride on its shore is connected.',
+		cash: 9,
+		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
+		docks: [[5, 1], [3, 5]],
+		landmarks: [
+			{ name: 'Lake', cells: [[3, 3], [3, 4], [4, 2], [4, 3], [4, 4], [5, 2], [5, 3], [5, 4], [6, 3], [6, 4]], boosts: 'Water' },
+			{ name: 'Rocks', cells: [[1, 0], [1, 1]], boosts: 'Thrill' },
+			{ name: 'Security', cells: [[9, 0]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[9, 8], [9, 9]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 9]] },
+		],
+		circles: [
+			{ cell: [7, 1], cash: 2 },
+			{ cell: [2, 1], guests: 1 },
+			{ cell: [5, 9], skip: 1 },
+			{ cell: [2, 7], cash: 2 },
+			{ cell: [1, 5], cash: 3 },
+			{ cell: [0, 8], cash: 5 },
+			{ cell: [0, 3], rating: 2 },
+			{ cell: [0, 0], guests: 2 },
+		],
+	},
+	'Two Gates': {
+		text: 'Main Street: rides can connect to either gate. Join both gates with one unbroken path to gain 3 rating, once.',
+		cash: 9,
+		gates: [[[9, 2], [9, 3]], [[5, 9], [6, 9]]],
+		street: 3,
+		landmarks: [
+			{ name: 'Pond', cells: [[2, 0], [2, 1], [3, 0], [3, 1], [4, 0]], boosts: 'Water' },
+			{ name: 'Rocks', cells: [[7, 6], [8, 6], [8, 7]], boosts: 'Thrill' },
+			{ name: 'Security', cells: [[8, 0]], boosts: 'Family' },
+			{ name: 'Restrooms', cells: [[2, 8], [2, 9]], previewCash: 1 },
+			{ name: 'Tree', cells: [[1, 6]] },
+			{ name: 'Tree', cells: [[9, 5]] },
+		],
+		circles: [
+			{ cell: [9, 9], cash: 3 },
+			{ cell: [6, 0], skip: 1 },
+			{ cell: [2, 4], guests: 1 },
+			{ cell: [0, 2], cash: 5 },
+			{ cell: [0, 8], rating: 2 },
+		],
+	},
+};
 
 // ---------------------------------------------------------------------------
 // Winter jobs

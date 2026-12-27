@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CIRCLES, CONFIG, LANDMARKS, RIDES, type Circle } from '../data/gameConfig';
-import { cellKey, connectedPaths, isGate, lockedRows } from '../logic/park';
+import { CONFIG, RIDES, type Circle } from '../data/gameConfig';
+import { cellKey, connectedPaths, ferryRuns, landmarkAt, lockedRows, mapOf } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
 import { TYPE_HEX } from './theme';
 
@@ -70,19 +70,35 @@ const closedTags = computed(() =>
 
 const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
+	Lake: { fill: '#2b6f9e', label: 'Lake', hint: 'Water rides beside it gain 1 rating' },
 	Rocks: { fill: '#6b7280', label: 'Rocks', hint: 'Thrill rides beside them gain 1 rating' },
 	Security: { fill: '#b45309', label: 'Security', hint: 'Family rides beside it gain 1 rating' },
 	Restrooms: { fill: '#e2e8f0', label: 'Restrooms', hint: 'Rides beside them earn $1 more on a preview day' },
 	Tree: { fill: '#14532d', label: 'Tree', hint: 'Just in the way' },
 };
-/** Pond and rocks have one label over their widest row; the rest fit on their own squares. */
-const landmarks = LANDMARKS.map((l) => ({ ...l, ...LANDMARK_LOOK[l.name], spot: labelSpot(l.cells) }));
+const map = computed(() => mapOf(props.player));
+/** Pond, lake and rocks have one label over their widest row; the rest fit on their own squares. */
+const landmarks = computed(() => map.value.landmarks.map((l) => ({ ...l, ...LANDMARK_LOOK[l.name], spot: labelSpot(l.cells) })));
+/** Right-hand end of the "Locked" label, clear of any landmark in the corner. */
+const lockedLabel = computed(() => COLS - 0.08 - (landmarkAt(props.player).has(cellKey(locked.value - 1, COLS - 1)) ? 1 : 0));
+const ferry = computed(() => ferryRuns(props.player));
+/** Docks nothing has covered yet. */
+const docks = computed(() => (map.value.docks ?? []).filter((d) => ![...props.player.paths, ...props.player.rides.flatMap((r) => r.cells)].some((c) => cellKey(...c) === cellKey(...d))));
+const sideGate = computed(() => map.value.gates.flat().some(([r]) => r < ROWS - 1));
+/** One bar along the outside edge per gate square, and a label in the middle of each gate. */
+const gates = computed(() =>
+	map.value.gates.map((cells) => {
+		const front = cells.every(([r]) => r === ROWS - 1);
+		const mid = (i: 0 | 1) => cells.reduce((n, c) => n + c[i], 0) / cells.length + 0.5;
+		return { front, cells, x: front ? mid(1) : COLS + 0.36, y: front ? ROWS + 0.5 : mid(0) };
+	})
+);
 const circleText = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `+${c.guests}` : c.rating ? `${c.rating}★` : '−1w');
 const circleHint = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `${c.guests} guest${c.guests > 1 ? 's' : ''} from the bag` : c.rating ? `${c.rating} rating` : 'this build takes 1 week less');
 /** Circles in plain sight; used ones (from a demolished stall) are dimmed. */
 const circles = computed(() => {
 	const covered = new Set([...props.player.paths, ...props.player.rides.flatMap((r) => r.cells)].map((c) => cellKey(...c)));
-	return CIRCLES.filter((c) => !covered.has(cellKey(...c.cell))).map((c) => ({ ...c, used: props.player.circles.includes(cellKey(...c.cell)) }));
+	return map.value.circles.filter((c) => !covered.has(cellKey(...c.cell))).map((c) => ({ ...c, used: props.player.circles.includes(cellKey(...c.cell)) }));
 });
 /** Who took the seats in the afternoon. */
 const seated = computed(() =>
@@ -96,7 +112,7 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 </script>
 
 <template>
-	<svg :viewBox="`-0.1 -0.1 ${COLS + 0.2} ${ROWS + 0.7}`" class="block w-full select-none" role="img" :aria-label="label">
+	<svg :viewBox="`-0.1 -0.1 ${COLS + (sideGate ? 0.7 : 0.2)} ${ROWS + 0.7}`" class="block w-full select-none" role="img" :aria-label="label">
 		<defs>
 			<pattern :id="`dig-${player.id}`" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.2" height="0.4" fill="#000" opacity="0.45" /></pattern>
 		</defs>
@@ -112,6 +128,14 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<circle :cx="c.cell[1] + 0.5" :cy="c.cell[0] + 0.5" r="0.36" fill="#fde68a" stroke="#92400e" stroke-width="0.05" />
 			<text :x="c.cell[1] + 0.5" :y="c.cell[0] + 0.61" text-anchor="middle" font-size="0.3" font-weight="700" fill="#451a03">{{ circleText(c) }}</text>
 		</g>
+
+		<g v-for="[r, c] in docks" :key="`d${r},${c}`">
+			<title>Dock: cover it with a path from your gate to start the ferry</title>
+			<rect v-for="i in 4" :key="i" :x="c + 0.06" :y="r + i * 0.23 - 0.16" width="0.88" height="0.17" fill="#a16207" stroke="#422006" stroke-width="0.02" />
+			<rect :x="c + 0.12" :y="r + 0.34" width="0.76" height="0.32" rx="0.06" fill="#fef3c7" />
+			<text :x="c + 0.5" :y="r + 0.59" text-anchor="middle" font-size="0.25" font-weight="700" fill="#422006">DOCK</text>
+		</g>
+		<path v-if="ferry" :d="outline(map.landmarks.find((l) => l.name === 'Lake')?.cells ?? [])" stroke="#d6c39a" stroke-width="0.12" stroke-linecap="square" fill="none"><title>The ferry is running: the whole lake counts as path</title></path>
 
 		<g v-for="[r, c] in player.paths" :key="`p${r},${c}`">
 			<rect :x="c + 0.04" :y="r + 0.04" width="0.92" height="0.92" rx="0.1" fill="#d6c39a" :opacity="connected.has(cellKey(r, c)) ? 1 : 0.5" />
@@ -140,17 +164,17 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<text :x="t.x" :y="t.y + t.font * 0.35" text-anchor="middle" :font-size="t.font" font-weight="700" fill="#fee2e2">{{ t.text }}</text>
 		</g>
 
-		<text v-if="locked" x="9.92" :y="locked - 0.12" text-anchor="end" font-size="0.3" fill="#94a3b8" pointer-events="none">Locked</text>
+		<text v-if="locked" :x="lockedLabel" :y="locked - 0.12" text-anchor="end" font-size="0.3" fill="#94a3b8" pointer-events="none">Locked</text>
 
 		<g v-if="ghost?.length" pointer-events="none">
 			<rect v-for="[r, c] in ghost" :key="`g${r},${c}`" :x="c + 0.03" :y="r + 0.03" width="0.94" height="0.94" rx="0.08" :fill="ghostOk ? ghostColor : '#7f1d1d'" opacity="0.75" />
 			<path :d="outline(ghost)" :stroke="ghostOk ? '#fff' : '#fca5a5'" stroke-width="0.09" stroke-linecap="square" fill="none" />
 		</g>
 
-		<g v-for="c in CONFIG.gateCols" :key="`gate${c}`">
-			<rect :x="c" :y="ROWS" width="1" height="0.14" :fill="isGate(ROWS - 1, c) ? '#fde68a' : 'none'" />
+		<g v-for="(g, i) in gates" :key="`gate${i}`">
+			<rect v-for="[r, c] in g.cells" :key="`${r},${c}`" :x="g.front ? c : COLS" :y="g.front ? ROWS : r" :width="g.front ? 1 : 0.14" :height="g.front ? 0.14 : 1" fill="#fde68a" />
+			<text :transform="`translate(${g.x} ${g.y})${g.front ? '' : ' rotate(90)'}`" :y="g.front ? 0 : 0.1" text-anchor="middle" font-size="0.34" font-weight="700" fill="#fde68a">GATE</text>
 		</g>
-		<text :x="COLS / 2" :y="ROWS + 0.5" text-anchor="middle" font-size="0.34" font-weight="700" fill="#fde68a">GATE</text>
 
 		<template v-if="interactive">
 			<rect v-for="[r, c] in squares" :key="`h${r},${c}`" :x="c" :y="r" width="1" height="1" fill="transparent" class="cursor-pointer" :data-cell="cellKey(r, c)" @pointerenter="(e) => e.pointerType === 'mouse' && emit('hover', r, c)" @click="emit('pick', r, c)" />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { USED_RIDES } from '../data/gameConfig';
-import { checkCells, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
+import { MAPS, type MapId } from '../data/gameConfig';
+import { checkCells, ferryRuns, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
 import { park } from './testUtils';
 import type { Cell } from './types';
 
@@ -133,5 +134,53 @@ describe('blocking and demolishing', () => {
 		expect(checkDemolish(p, [[8, 4], [8, 5]])).toBe(true);
 		expect(checkDemolish(p, [[9, 4], [9, 5]])).toBe(true);
 		for (const bad of [[[8, 4]], [[8, 4], [9, 4]], [[7, 7]], [[0, 0]]] as [number, number][][]) expect(checkDemolish(p, bad)).not.toBe(true);
+	});
+});
+
+describe('optional maps', () => {
+	const west: [number, number][] = [[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [6, 1], [5, 1]];
+	it('every map has 100 squares of its own: nothing overlaps', () => {
+		for (const [id, m] of Object.entries(MAPS)) {
+			const cells = [...m.landmarks.flatMap((l) => l.cells), ...m.circles.map((c) => c.cell), ...(m.docks ?? []), ...m.gates.flat()].map(String);
+			expect(new Set(cells).size, id).toBe(cells.length);
+			expect(pathsNeeded(park([], [], id as MapId)).size, id).toBe(100 - m.landmarks.flatMap((l) => (l.name === 'Lake' ? [] : l.cells)).length);
+		}
+	});
+	it('a dock opens the whole shore, and only a dock does', () => {
+		const rides: [string, number, number][] = [['Teacups', 2, 1], ['Lazy River', 4, 5]];
+		const dry = park(west.slice(0, -1), rides, 'Lakeside');
+		expect([ferryRuns(dry), ...dry.rides.map((r) => r.open)]).toEqual([false, false, false]);
+		const wet = park(west, rides, 'Lakeside');
+		expect([ferryRuns(wet), ...wet.rides.map((r) => r.open)]).toEqual([true, true, true]);
+		// Lazy River: 2, and 1 for the lake.
+		expect(wet.rides[1].rating).toBe(3);
+		// A path on the far shore is joined up too, so a ride beside it opens.
+		expect(park([...west, [2, 4], [2, 5]], [['Teacups', 2, 6]], 'Lakeside').rides[0].open).toBe(true);
+	});
+	it('covering a dock with a ride closes it', () => {
+		expect(pathsNeeded(park([], [['Teacups', 4, 0]], 'Lakeside')).get('4,5')).toBe(6);
+		expect(ferryRuns(park(west.slice(0, -1), [['Teacups', 4, 0]], 'Lakeside'))).toBe(false);
+	});
+	it('either gate works, and joining them gains 3 rating once', () => {
+		expect(park([[5, 9]], [['Teacups', 5, 7]], 'Two Gates').rides[0].open).toBe(true);
+		const street: [number, number][] = [[9, 3], [8, 3], [7, 3], [6, 3], [6, 4], [6, 5], [6, 6], [5, 6], [5, 7], [5, 8]];
+		const p = park(street, [], 'Two Gates');
+		expect([p.linked, p.rating]).toEqual([undefined, 0]);
+		expect(previewPark(p, { cells: [[5, 9]] }).rating).toBe(3);
+		// Two separate paths, one at each gate, aren't joined.
+		expect(park([[9, 3], [5, 9]], [], 'Two Gates').rating).toBe(0);
+		p.paths.push([5, 9]);
+		refreshPark(p);
+		refreshPark(p);
+		expect(p.rating).toBe(3);
+		p.paths.pop();
+		refreshPark(p);
+		p.paths.push([5, 9]);
+		refreshPark(p);
+		expect(p.rating).toBe(3);
+	});
+	it('never covers a whole gate', () => {
+		expect(checkCells(park([], [['Snack Stand', 5, 9]], 'Two Gates'), [[6, 9]])).toMatch(/whole gate/);
+		expect(checkCells(park([], [['Snack Stand', 5, 9]], 'Two Gates'), [[9, 3]])).toBe(true);
 	});
 });

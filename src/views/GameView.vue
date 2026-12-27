@@ -4,7 +4,7 @@ import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, lockedRows, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells } from '../logic/park';
+import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
@@ -48,6 +48,8 @@ const myMove = computed(() => acting.value.includes(props.playerID));
 const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value) && !me.value.carry);
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
+/** Nobody has a park to show until the maps are chosen. */
+const choosingMaps = computed(() => G.value.stage === 'setup' && !!G.value.chooseMaps);
 const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? PLAYER_COLORS[Number(seat)]];
 
 const status = computed(() => {
@@ -58,7 +60,7 @@ const status = computed(() => {
 		case 'over':
 			return 'The game is over.';
 		case 'setup':
-			return myMove.value ? 'Choose your secret vision.' : `Waiting for ${waitingFor.value} to choose a vision.`;
+			return myMove.value ? (G.value.chooseMaps ? 'Choose your map and secret vision.' : 'Choose your secret vision.') : `Waiting for ${waitingFor.value} to choose a vision.`;
 		case 'morning':
 			return myMove.value ? 'Grand Opening: seat your guests.' : `Grand Opening: waiting for ${waitingFor.value}.`;
 		case 'wander':
@@ -145,7 +147,10 @@ const outcome = computed(() => {
 	const after = previewPark(me.value, { ride, cells: pending.value.cells, demolish: mode.value.kind === 'demolish' });
 	const gains = [signed(after.rating - me.value.rating, (n) => `${n} rating`), signed(previewDay(after).total - preview.value, (n) => `$${n.replace(/^[+−]/, '')} ${n.startsWith('+') ? 'more' : 'less'} on a preview day`)].filter(Boolean).join(', ');
 	if (mode.value.kind === 'demolish') return `No refund. ${gains ? `Changes: ${gains}.` : 'No change to rating or preview days.'}`;
-	if (!ride) return gains ? `Opens rides: ${gains}.` : mode.value.kind === 'piece' ? 'It fits here.' : null;
+	if (!ride) {
+		const special = [after.linked && !me.value.linked && 'Joins both gates', mode.value.kind !== 'demolish' && ferryRuns(after) && !ferryRuns(me.value) && 'Starts the ferry'].find((x) => x);
+		return special ? `${special}${gains ? `: ${gains}` : ''}.` : gains ? `Opens rides: ${gains}.` : mode.value.kind === 'piece' ? 'It fits here.' : null;
+	}
 	const cells = pending.value.cells;
 	const circles = newCircles(me.value, cells).flatMap((c) => [c.cash && `$${c.cash}`, c.guests && `${c.guests} guest${c.guests > 1 ? 's' : ''}`, c.rating && `${c.rating} rating`, c.skip && `${c.skip} week off`]).filter(Boolean);
 	const weeks = buildWeeks(me.value, ride, cells) - overtime.value;
@@ -279,7 +284,7 @@ onUnmounted(() => {
 				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 					<div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
 						<h2 class="font-bold" :style="{ color: colorOf(playerID) }">Your park</h2>
-						<span class="text-sm">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
+						<span v-if="!choosingMaps" class="text-sm">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
 						<span class="text-sm">Rating <strong class="text-amber-300">{{ me.rating }}</strong></span>
 						<span v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="text-sm">Next preview day <strong>${{ preview }}</strong></span>
 						<span class="text-sm">Seats <strong>{{ openSeats(me) }}</strong></span>
@@ -314,7 +319,9 @@ onUnmounted(() => {
 						</ul>
 					</div>
 
+					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
 					<ParkGrid
+						v-if="!choosingMaps"
 						class="mx-auto max-w-[min(100%,68vh)]"
 						label="Your park"
 						:player="me"
@@ -331,6 +338,7 @@ onUnmounted(() => {
 					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
 							<h2 class="font-bold" :style="{ color: colorOf(o.id) }">{{ nameOf(o.id) }}</h2>
+							<span v-if="o.map && o.map !== 'Standard'" class="text-sm text-sky-200" :title="mapOf(o).text">{{ o.map }}</span>
 							<span class="text-sm">Rating {{ o.rating }}</span>
 							<span class="text-sm">Seats {{ openSeats(o) }}</span>
 							<span v-if="G.stage !== 'over'" class="text-sm">Line {{ countGuests(o.line) }} <GuestDots :guests="listGuests(o.line)" :size="16" /></span>
@@ -338,7 +346,7 @@ onUnmounted(() => {
 							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
 						</div>
 						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to be placed: {{ o.held.join(', ') }}</p>
-						<ParkGrid :label="`${nameOf(o.id)}'s park`" :player="o" />
+						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />
 					</section>
 				</div>
 				</div>

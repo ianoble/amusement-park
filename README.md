@@ -21,6 +21,8 @@ In the lobby, "Fill with Bots" adds a bot opponent. Rebuild and restart the serv
 
 The game follows the rulebook, draft 7 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
+The Lakeside and Two Gates maps are optional: turn on "Choose park maps" when creating a game. Maps live in `MAPS` in `gameConfig.ts`.
+
 Where the rulebook leaves room, the online version does this:
 
 - Preview days seat your guests for the most money automatically. Nothing else is at stake.

@@ -1,13 +1,13 @@
 import { expect } from 'vitest';
 import { botDecision } from './bot';
 import { ranking, stripSecrets } from './game';
-import { LANDMARK_AT } from './park';
+import { landmarkAt } from './park';
 import { newGame } from './testUtils';
 import type { ParkState } from './types';
 
 /** Test helper: play one full bot-vs-bot game, checking every step. Returns the final state. */
-export function playBotGame(seed: string, numPlayers = 2): ParkState {
-	const g = newGame(seed, numPlayers, true);
+export function playBotGame(seed: string, numPlayers = 2, maps = false): ParkState {
+	const g = newGame(seed, numPlayers, true, maps);
 	for (let n = 0; n < 500 && g.G().stage !== 'over'; n++) {
 		const s = g.cur();
 		const d = botDecision(stripSecrets(g.G(), s) as ParkState, s)!;
@@ -17,7 +17,7 @@ export function playBotGame(seed: string, numPlayers = 2): ParkState {
 			expect(Math.min(...Object.values(p.line))).toBeGreaterThanOrEqual(0);
 			const cells = [...p.paths, ...p.rides.flatMap((r) => r.cells)].map(String);
 			expect(new Set(cells).size).toBe(cells.length);
-			expect(cells.some((c) => LANDMARK_AT.has(c))).toBe(false);
+			expect(cells.some((c) => landmarkAt(p).has(c))).toBe(false);
 			for (const [r, c] of p.paths) for (const [dr, dc] of [[1, 0], [0, 1]]) expect([0, 1, 2, 3, 4].every((i) => p.paths.some(([y, x]) => y === r + i * dr && x === c + i * dc))).toBe(false);
 			if (p.score) expect(p.rating).toBe(Object.values(p.score).reduce((a, b) => a + b));
 		}
