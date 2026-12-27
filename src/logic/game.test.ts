@@ -244,6 +244,12 @@ describe('actions', () => {
 		expect(after(['Step', 'Straight', 'Tee', 'Step', 'Bend'])).toEqual([['Step', 'Tee', 'Straight'], ['Bend', 'Bend', 'Bend', 'Step']]);
 		// Three more of the same come up, so it happens again.
 		expect(after(['Tee', 'Bend', 'Bend', 'Bend', 'Bend'])).toEqual([['Tee', 'Bend', 'Bend'], ['Bend', 'Bend', 'Bend', 'Bend']]);
+		// A different matching three doesn't count as a choice either.
+		expect(after(['Tee', 'Step', 'Step', 'Step', 'Bend'])).toEqual([['Tee', 'Bend', 'Bend'], ['Step', 'Step', 'Step', 'Bend']]);
+		// Only matching threes are left, so it stops after one pass.
+		expect(new Set(after(['Step', 'Step', 'Step', 'Bend'])[0]).size).toBe(1);
+		// Four left over always mix in the end.
+		expect(new Set(after(['Bend', 'Step', 'Step', 'Step', 'Bend'])[0]).size).toBe(2);
 		// Nothing else is left to turn up.
 		expect(after(['Bend', 'Bend'])).toEqual([['Bend', 'Bend', 'Bend'], ['Bend']]);
 	});

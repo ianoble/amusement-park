@@ -590,10 +590,14 @@ function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: num
 	construct(G, p, uid, weeks);
 }
 
-/** Three matching pieces are no choice: they go under the pile for three new ones, as long as the pile holds another kind. */
+/**
+ * Three matching pieces are no choice: they go under the pile for three new ones, as long as the pile holds another kind.
+ * Late in the game the pile can be nothing but matching threes, so stop after going through it once.
+ */
 function refreshPathShop(G: ParkState) {
-	const kind = G.pathShop[0];
-	while (G.pathShop.length === CONFIG.piecesShown && G.pathShop.every((x) => x === kind) && G.pathPile.some((x) => x !== kind)) {
+	for (let tries = Math.ceil(G.pathPile.length / CONFIG.piecesShown) + 1; tries > 0; tries--) {
+		const kind = G.pathShop[0];
+		if (G.pathShop.length < CONFIG.piecesShown || G.pathShop.some((x) => x !== kind) || G.pathPile.every((x) => x === kind)) return;
 		G.pathPile.unshift(...G.pathShop);
 		G.pathShop = G.pathPile.splice(-CONFIG.piecesShown).reverse();
 		log(G, null, `All three path pieces were a ${kind}, so three new ones came up.`);
