@@ -422,6 +422,10 @@ async function fillWithBots() {
 	errorMsg.value = "";
 
 	try {
+		// Ask the server: right after creating a game, the seats aren't loaded here yet.
+		const match = await fetchMatch(hostedMatchID.value);
+		if (!match) throw new Error("Match not found");
+		hostedPlayers.value = match.players;
 		const emptySeats = hostedPlayers.value.filter((p) => !p.name);
 		const usedColors: string[] = [];
 		for (let i = 0; i < emptySeats.length; i++) {
