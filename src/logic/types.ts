@@ -1,4 +1,5 @@
 import type { BaseGameState } from '@engine/client';
+import type { GuestType, Guests, JobId } from '../data/gameConfig';
 
 export type PlayerColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple';
 export const PLAYER_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow', 'purple'];
@@ -22,9 +23,24 @@ export interface PlacedRide {
 	/** False while under construction. */
 	built: boolean;
 	open: boolean;
-	/** Rating it gives now, quirks included (0 while closed). */
+	/** Rating it gives now, landmarks and quirks included (0 while closed). */
 	rating: number;
+	/** What it pays on a preview day once it has a guest (for a stall, always), without color matches. */
 	income: number;
+	/** Grand Opening: who rode in the morning, and who took the seats after lunch. */
+	morning?: GuestType[];
+	afternoon?: GuestType[];
+}
+
+/** Rating gained in each part of the Grand Opening. */
+export interface Score {
+	start: number;
+	decorate: number;
+	morning: number;
+	walkIns: number;
+	wanderers: number;
+	shows: number;
+	vision: number;
 }
 
 export interface PlayerState {
@@ -38,24 +54,40 @@ export interface PlayerState {
 	lineOrder: number | null;
 	rides: PlacedRide[];
 	paths: Cell[];
-	/** Back rows not bought yet (missing in matches from before they could be). */
-	lockedRows?: number;
-	/** Rating for a full park, added at the Grand Opening. */
-	fullPark?: number;
+	/** Back rows not cleared yet. */
+	lockedRows: number;
+	/** Guests waiting outside the gate. */
+	line: Guests;
+	/** Bonus circles already gained, as "row,col". Each pays once. */
+	circles: string[];
+	/** Rating from bonus circles, kept even if the ride closes. */
+	circleRating: number;
+	jobs: JobId[];
+	/** Rides (by uid) with this player's staff marker and extra seat. */
+	staffed?: string;
+	extraSeat?: string;
+	/** Vision cards dealt, until one is kept. Hidden from the others. */
+	visionsDealt: string[];
+	/** null while hidden from the viewer or not chosen. */
+	vision: string | null;
+	visionMet?: boolean;
+	/** Has seated their guests on opening morning. */
+	seated?: boolean;
+	/** Set once the Grand Opening starts. */
+	score?: Score;
 	/** Won at auction, waiting for an Install action. */
 	held: string[];
 	/** Weeks left on a build that ran into the quarter line. */
 	carry: { uid: string; weeks: number } | null;
-	/** Rating from open rides plus shows. */
+	/** From open rides and circles; from the Grand Opening on, the score so far. */
 	rating: number;
-	income: number;
 	showsWon: string[];
 }
 
 export interface Lot {
 	ride: string;
 	hot: boolean;
-	status: 'open' | 'sold' | 'dealer' | 'scrapped';
+	status: 'open' | 'sold' | 'dealer' | 'unsold';
 	winner?: string;
 	price?: number;
 }
@@ -64,7 +96,7 @@ export interface AuctionResult {
 	ride: string;
 	hot: boolean;
 	bids: Record<string, number>;
-	/** Empty, with a null bid, when the Dealer isn't playing. */
+	/** Empty, with a null bid, when the Dealer isn't bidding. */
 	dealerCards: number[];
 	dealerBid: number | null;
 	winner: string | null;
@@ -72,9 +104,7 @@ export interface AuctionResult {
 }
 
 export interface AuctionState {
-	/** Whose turn it is to nominate, going around the table. */
-	scheduled: string;
-	/** Who actually nominates (differs if the scheduled player can't afford a lot). */
+	/** Who chooses the next lot, going around the table. */
 	nominator: string;
 	/** Lot being bid on, or null while waiting for a nomination. */
 	lot: number | null;
@@ -84,6 +114,12 @@ export interface AuctionState {
 
 /** Stands in for another player's committed bid. */
 export const HIDDEN = -1;
+
+export interface PreviewResult {
+	total: number;
+	/** One line per ride or stall that paid. */
+	rides: { ride: string; paid: number; guests: GuestType[] }[];
+}
 
 export interface ShowResult {
 	show: string;
@@ -103,13 +139,15 @@ export interface PlaytestEvent {
 	seat: string | null;
 	quarter: number;
 	data: Record<string, unknown>;
-	after: Record<string, { week: number; cash: number; rating: number; income: number }>;
+	after: Record<string, { week: number; cash: number; rating: number }>;
 }
 
-export type Stage = 'play' | 'auction' | 'opening' | 'over';
+export type Stage = 'setup' | 'play' | 'auction' | 'morning' | 'wander' | 'opening' | 'over';
 
 export interface ParkState extends BaseGameState {
 	stage: Stage;
+	/** CONFIG.rules when the match was created. */
+	rules: number;
 	players: Record<string, PlayerState>;
 	firstPlayer: string;
 	/** Whether the Scrap Dealer bids. */
@@ -127,6 +165,15 @@ export interface ParkState extends BaseGameState {
 	auction: AuctionState | null;
 	/** Results of the current or most recent auction, in order. */
 	auctionResults: AuctionResult[];
+	/** Guests anyone can pick from. */
+	town: GuestType[];
+	/** Top of the bag is the last one. Secret: empty for clients, who only get the count. */
+	bag: GuestType[];
+	bagLeft?: number;
+	/** What each park earned on the last preview day. */
+	previews: Record<string, PreviewResult>;
+	/** Whose waiting guest leaves next, while they have a choice of parks. */
+	wanderer: string | null;
 	shows: string[];
 	/** Grand Opening bids, once committed. Other players' read {} until revealed. */
 	showBids: Record<string, Record<string, number>>;
@@ -137,6 +184,8 @@ export interface ParkState extends BaseGameState {
 }
 
 export interface ParkGameOver {
+	/** Highest ranked. A shared victory lists everyone in `winners`. */
 	winner: string;
+	winners: string[];
 	ranking: string[];
 }

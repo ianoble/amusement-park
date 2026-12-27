@@ -24,7 +24,7 @@ const problem = computed(() => checkMove(props.G, props.me, 'commitShows', [clea
 
 <template>
 	<section class="space-y-3 rounded-lg border border-fuchsia-600/60 bg-slate-900 p-4">
-		<h2 class="text-lg font-bold text-fuchsia-200">The Grand Opening</h2>
+		<h2 class="text-lg font-bold text-fuchsia-200">Night: the shows</h2>
 		<p class="text-sm text-slate-300">Split your cash among the shows. The highest bid wins {{ CONFIG.showRating }} rating, and everything bid is spent, win or lose.</p>
 		<form v-if="actors(G).includes(me)" class="space-y-2" @submit.prevent="problem === true && emit('act', 'commitShows', clean)">
 			<div v-for="s in G.shows" :key="s" class="flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-950/40 p-3">

@@ -28,7 +28,7 @@ watch(
 const problem = computed(() => checkMove(props.G, props.me, 'bid', [amount.value]));
 
 const heading = computed(() => {
-	if (!lot.value) return nominating.value ? 'Choose a lot to auction' : `${props.nameOf(auction.value.nominator)} is choosing a lot`;
+	if (!lot.value) return nominating.value ? 'Choose a ride to sell' : `${props.nameOf(auction.value.nominator)} is choosing a ride to sell`;
 	return `Bidding on ${lot.value.ride}`;
 });
 </script>
@@ -50,7 +50,7 @@ const heading = computed(() => {
 						Minimum ${{ RIDES[l.ride].minBid }}<span v-if="l.hot" class="ml-1 font-semibold text-orange-400">Hot: Dealer flips {{ CONFIG.dealerCardsForHotLot }}</span>
 					</p>
 					<p v-if="l.status !== 'open'" class="text-xs font-semibold text-slate-300">
-						{{ l.status === 'sold' ? `${nameOf(l.winner!)} won for $${l.price}` : l.status === 'dealer' ? 'Taken by the Dealer' : 'Scrapped' }}
+						{{ l.status === 'sold' ? `${nameOf(l.winner!)} won for $${l.price}` : l.status === 'dealer' ? 'Taken by the Dealer' : 'Nobody wanted it' }}
 					</p>
 				</div>
 				<button
@@ -60,7 +60,7 @@ const heading = computed(() => {
 					:disabled="checkMove(G, me, 'nominate', [i]) !== true"
 					@click="emit('act', 'nominate', i)"
 				>
-					Nominate
+					Sell this
 				</button>
 			</li>
 		</ul>
@@ -70,9 +70,8 @@ const heading = computed(() => {
 				<label class="text-sm" for="bid">Your hidden bid (you have ${{ cash }})</label>
 				<input id="bid" v-model.number="amount" type="number" inputmode="numeric" step="1" :min="RIDES[lot.ride].minBid" :max="cash" class="w-20 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-right" />
 				<button type="submit" class="btn" :disabled="problem !== true || !amount">Bid{{ amount ? ` $${amount}` : '' }}</button>
-				<button v-if="!nominating" type="button" class="btn-quiet" @click="emit('act', 'bid', 0)">Pass</button>
+				<button type="button" class="btn-quiet" @click="emit('act', 'bid', 0)">Pass</button>
 				<p v-if="problem !== true" class="w-full text-sm text-red-300">{{ problem }}</p>
-				<p v-if="nominating" class="w-full text-xs text-slate-400">You nominated this lot, so you must bid.</p>
 				<p v-if="decided.length" class="w-full text-xs text-slate-400">Already decided: {{ list(decided) }}.</p>
 			</form>
 			<p v-else class="text-sm text-slate-300">

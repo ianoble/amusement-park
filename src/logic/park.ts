@@ -1,8 +1,11 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CONFIG, RIDES, type RideDef, type RideType } from '../data/gameConfig';
+import { CIRCLES, CONFIG, LANDMARKS, LANDMARK_RATING, RIDES, STALL_CASH, type Circle, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
+
+/** Landmark name by square. Nothing can ever be placed on these. */
+export const LANDMARK_AT = new Map(LANDMARKS.flatMap((l) => l.cells.map(([r, c]) => [cellKey(r, c), l.name] as const)));
 
 /** A ride's squares after flipping (left-right) and then turning clockwise, from [0, 0]. */
 export function shapeCells(shape: string[], rotation: number, flipped: boolean): Cell[] {
@@ -21,19 +24,26 @@ export function placedCells(ride: string, p: Placement): Cell[] {
 
 type Park = Pick<PlayerState, 'rides' | 'paths' | 'lockedRows'>;
 
-export const lockedRows = (park: Park) => park.lockedRows ?? CONFIG.lockedBackRows;
+export const lockedRows = (park: Park) => park.lockedRows;
 
+/** Squares that can't be built on: landmarks and everything already placed. */
 export function occupied(park: Park): Set<string> {
-	return new Set([...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c)));
+	return new Set([...LANDMARK_AT.keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
 }
 
-/** true, or why these squares can't be built on. */
-export function checkCells(park: Park, cells: Cell[]): true | string {
+/** true, or why these squares can't be built on. `path` skips the rule that keeps the gate open. */
+export function checkCells(park: Park, cells: Cell[], path = false): true | string {
 	const taken = occupied(park);
 	for (const [r, c] of cells) {
 		if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= CONFIG.gridRows || c >= CONFIG.gridCols) return "That doesn't fit in the park";
 		if (r < lockedRows(park)) return 'That row is still locked';
+		const landmark = LANDMARK_AT.get(cellKey(r, c));
+		if (landmark) return `The ${landmark.toLowerCase()} can't be built on`;
 		if (taken.has(cellKey(r, c))) return 'That overlaps something already there';
+	}
+	if (!path) {
+		const covered = [...park.rides.flatMap((r) => r.cells), ...cells].filter(([r, c]) => isGate(r, c));
+		if (covered.length >= CONFIG.gateCols.length) return 'That would cover the whole gate. Leave a square for a path';
 	}
 	return true;
 }
@@ -71,41 +81,37 @@ function meetsBeside(def: RideDef, other: RideDef): boolean {
 	return !!def.beside && (def.beside.type ? other.type === def.beside.type : other.name === def.beside.ride);
 }
 
-/** Recompute which rides are open, and the player's income and rating. */
+/** Circles these squares would gain a player who places a ride or stall there. */
+export function newCircles(p: Pick<PlayerState, 'circles'>, cells: Cell[]): Circle[] {
+	const keys = new Set(cells.map((c) => cellKey(...c)));
+	return CIRCLES.filter(({ cell }) => keys.has(cellKey(...cell)) && !p.circles.includes(cellKey(...cell)));
+}
+
+const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => edge.has(cellKey(...c)));
+
+/** Recompute which rides are open, what each one pays, and the player's rating. Not for use once the Grand Opening starts. */
 export function refreshPark(p: PlayerState): void {
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
 	for (const r of p.rides) if (r.built) for (const cell of r.cells) owner.set(cellKey(...cell), r.uid);
 
+	const edges = new Map(p.rides.map((r) => [r.uid, new Set(r.cells.flatMap(neighbours).map((c) => cellKey(...c)))]));
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
-		const edge = r.cells.flatMap(neighbours).map((c) => cellKey(...c));
-		r.open =
-			r.built && (!!def.noPath || edge.some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c)))));
+		const edge = edges.get(r.uid)!;
+		r.open = r.built && (!!def.noPath || [...edge].some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c)))));
 		// Quirks look at any finished neighbour, open or not, and apply once.
-		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && edge.some((k) => owner.get(k) === o.uid));
-		r.rating = r.open ? def.rating + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
-		r.income = r.open ? def.income : 0;
+		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
+		const landmarks = LANDMARKS.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
+		r.rating = r.open ? def.rating + landmarks + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
 	}
-	p.income = p.rides.reduce((n, r) => n + r.income, 0);
-	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.showsWon.length * CONFIG.showRating + (p.fullPark ?? 0);
-}
-
-/**
- * Squares that still count as empty: anything without a finished ride or stall (open or not),
- * locked rows, and paths that don't both reach the gate and touch an open ride or stall, so
- * paving gaps doesn't fill a park.
- */
-export function emptySquares(p: PlayerState): number {
-	const covered = new Set(p.rides.filter((r) => r.built).flatMap((r) => r.cells.map((c) => cellKey(...c))));
-	const besideOpen = new Set(p.rides.filter((r) => r.open).flatMap((r) => r.cells.flatMap(neighbours).map((c) => cellKey(...c))));
-	const connected = connectedPaths(p);
-	for (const c of p.paths) if (besideOpen.has(cellKey(...c)) && connected.has(cellKey(...c))) covered.add(cellKey(...c));
-	return CONFIG.gridRows * CONFIG.gridCols - covered.size;
-}
-
-export function fullParkRating(empty: number): number {
-	return Math.max(0, ...CONFIG.fullPark.filter((t) => empty <= t.maxEmpty).map((t) => t.rating));
+	for (const r of p.rides) {
+		const def = RIDES[r.ride];
+		const edge = edges.get(r.uid)!;
+		if (def.type === 'Stall') r.income = r.open ? STALL_CASH * p.rides.filter((o) => o.open && RIDES[o.ride].type !== 'Stall' && o.cells.some((c) => edge.has(cellKey(...c)))).length : 0;
+		else r.income = r.open ? def.income + LANDMARKS.reduce((n, l) => n + (l.previewCash && besideLandmark(edge, l.cells) ? l.previewCash : 0), 0) : 0;
+	}
+	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.circleRating;
 }
 
 export function openRides(p: PlayerState, type: RideType): number {
@@ -135,11 +141,11 @@ export function demolish(p: PlayerState, cells: Cell[]): void {
 
 /**
  * Fewest new path squares it takes to bring each square onto a path from the gate.
- * Squares missing from the map can't be reached at all. Locked rows can still be bought, so they count as open ground.
+ * Squares missing from the map can't be reached at all. Locked rows can still be cleared, so they count as open ground.
  */
 export function pathsNeeded(park: Park): Map<string, number> {
 	const free = new Set(park.paths.map((c) => cellKey(...c)));
-	const blocked = new Set<string>();
+	const blocked = new Set<string>(LANDMARK_AT.keys());
 	for (const r of park.rides) for (const c of r.cells) (RIDES[r.ride].countsAsPath ? free : blocked).add(cellKey(...c));
 	const cost = new Map<string, number>();
 	let layer: Cell[] = CONFIG.gateCols.map((c): Cell => [CONFIG.gridRows - 1, c]);
@@ -201,6 +207,7 @@ export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[];
 		demolish(copy, add.cells);
 		return copy;
 	}
+	if (add.ride) copy.circleRating += newCircles(p, add.cells).reduce((n, c) => n + (c.rating ?? 0), 0);
 	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, built: true, open: false, rating: 0, income: 0 });
 	refreshPark(copy);
 	return copy;

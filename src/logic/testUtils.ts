@@ -1,15 +1,25 @@
 import { Client } from 'boardgame.io/client';
 import { expect } from 'vitest';
-import { RIDES } from '../data/gameConfig';
 import { actors, gameDef } from './game';
-import type { ParkState, PlayerState } from './types';
+import { noGuests } from './guests';
+import { placedCells, refreshPark } from './park';
+import type { Cell, ParkState, PlayerState } from './types';
+
+/** A park with these paths and rides: [name, row, col, rotation, built]. */
+export function park(paths: Cell[], rides: [string, number, number, number?, boolean?][]): PlayerState {
+	const p: PlayerState = {
+		id: '0', cash: 0, week: 0, arrival: 0, lineOrder: null, paths, lockedRows: 2, line: noGuests(), circles: [], circleRating: 0, jobs: [], visionsDealt: [], vision: null, held: [], carry: null, rating: 0, showsWon: [],
+		rides: rides.map(([ride, row, c, rotation = 0, built = true], i) => ({ uid: String(i), ride, cells: placedCells(ride, { row, col: c, rotation, flipped: false }), built, open: false, rating: 0, income: 0 })),
+	};
+	refreshPark(p);
+	return p;
+}
 
 /** A local game with a test-only `tweak` move for setting up positions. */
-export function newGame(seed = 'test', numPlayers = 2, setupData?: Record<string, unknown>) {
+export function newGame(seed = 'test', numPlayers = 2, keepSetup = false) {
 	const game = {
 		...gameDef.game,
 		seed,
-		setup: (c: never) => (gameDef.game.setup as unknown as (c: never, s?: Record<string, unknown>) => ParkState)(c, setupData),
 		moves: { ...gameDef.game.moves, tweak: ({ G, events }: { G: ParkState; events: { endTurn: (a: { next: string }) => void } }, fn: (G: ParkState) => void) => {
 				fn(G);
 				// The change may alter who acts next.
@@ -34,17 +44,18 @@ export function newGame(seed = 'test', numPlayers = 2, setupData?: Record<string
 	const other = (s: string) => (s === '0' ? '1' : '0');
 	const p = (seat: string): PlayerState => G().players[seat];
 	const tweak = (fn: (G: ParkState) => void) => act(cur(), 'tweak', fn);
-	/** Both players run the park until the quarter ends. */
+	/** Everyone rests until the season ends. */
 	const finishQuarter = () => {
-		while (G().stage === 'play') must(cur(), 'runPark');
+		while (G().stage === 'play') must(cur(), G().players[cur()].carry ? 'finishBuild' : 'rest');
 	};
-	/** Get through an auction with minimum bids from the nominator. */
+	/** Get through an auction with nobody bidding. */
 	const finishAuction = () => {
 		while (G().stage === 'auction') {
 			const a = G().auction!;
-			if (a.lot == null) must(a.nominator, 'nominate', G().lots.findIndex((l) => l.status === 'open' && RIDES[l.ride].minBid <= p(a.nominator).cash!));
-			else for (const s of actors(G())) must(s, 'bid', s === a.nominator ? RIDES[G().lots[a.lot].ride].minBid : 0);
+			if (a.lot == null) must(a.nominator, 'nominate', G().lots.findIndex((l) => l.status === 'open'));
+			else for (const s of actors(G())) must(s, 'bid', 0);
 		}
 	};
+	if (!keepSetup) for (const s of actors(G())) must(s, 'keepVision', p(s).visionsDealt[0]);
 	return { G, state, act, must, cur, other, p, tweak, finishQuarter, finishAuction };
 }

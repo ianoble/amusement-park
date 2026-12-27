@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CONFIG, RIDES } from '../data/gameConfig';
+import { CIRCLES, CONFIG, LANDMARKS, RIDES, type Circle } from '../data/gameConfig';
 import { cellKey, connectedPaths, isGate, lockedRows } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
 import { TYPE_HEX } from './theme';
@@ -68,7 +68,31 @@ const closedTags = computed(() =>
 		})
 );
 
-const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} income, ${r.rating} rating` : 'closed, no path to the gate'}`;
+const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
+	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
+	Rocks: { fill: '#6b7280', label: 'Rocks', hint: 'Thrill rides beside them gain 1 rating' },
+	Security: { fill: '#b45309', label: 'Security', hint: 'Family rides beside it gain 1 rating' },
+	Restrooms: { fill: '#e2e8f0', label: 'Restrooms', hint: 'Rides beside them earn $1 more on a preview day' },
+	Tree: { fill: '#14532d', label: 'Tree', hint: 'Just in the way' },
+};
+/** Pond and rocks have one label over their widest row; the rest fit on their own squares. */
+const landmarks = LANDMARKS.map((l) => ({ ...l, ...LANDMARK_LOOK[l.name], spot: labelSpot(l.cells) }));
+const circleText = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `+${c.guests}` : c.rating ? `${c.rating}★` : '−1w');
+const circleHint = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `${c.guests} guest${c.guests > 1 ? 's' : ''} from the bag` : c.rating ? `${c.rating} rating` : 'this build takes 1 week less');
+/** Circles in plain sight; used ones (from a demolished stall) are dimmed. */
+const circles = computed(() => {
+	const covered = new Set([...props.player.paths, ...props.player.rides.flatMap((r) => r.cells)].map((c) => cellKey(...c)));
+	return CIRCLES.filter((c) => !covered.has(cellKey(...c.cell))).map((c) => ({ ...c, used: props.player.circles.includes(cellKey(...c.cell)) }));
+});
+/** Who took the seats in the afternoon. */
+const seated = computed(() =>
+	props.player.rides.flatMap((r) => {
+		return (r.afternoon ?? []).slice(0, r.cells.length).map((t, i) => ({ key: `${r.uid}-${i}`, t, r: r.cells[i][0], c: r.cells[i][1] }));
+	})
+);
+const markers = computed(() => props.player.rides.flatMap((r) => [props.player.staffed === r.uid && { uid: r.uid, text: 'Staff', cell: r.cells[0], y: 0.05 }, props.player.extraSeat === r.uid && { uid: `${r.uid}x`, text: '+1 seat', cell: r.cells[r.cells.length - 1], y: 0.69 }].filter((m) => !!m)));
+
+const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating` : 'closed, no path to the gate'}`;
 </script>
 
 <template>
@@ -77,7 +101,17 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<pattern :id="`dig-${player.id}`" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.2" height="0.4" fill="#000" opacity="0.45" /></pattern>
 		</defs>
 		<rect v-for="[r, c] in squares" :key="`${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="r < locked ? '#1e293b' : (r + c) % 2 ? '#1f4d36' : '#23553c'" stroke="#0f2b1e" stroke-width="0.02" />
-		<text v-if="locked" :x="COLS / 2" :y="locked / 2 + 0.12" text-anchor="middle" font-size="0.4" fill="#64748b">Locked</text>
+
+		<g v-for="(l, i) in landmarks" :key="`l${i}`">
+			<title>{{ l.label }}: {{ l.hint }}</title>
+			<rect v-for="[r, c] in l.cells" :key="`${r},${c}`" :x="c" :y="r" width="1.01" height="1.01" :fill="l.fill" />
+			<text :x="l.spot.x" :y="l.spot.y + 0.09" text-anchor="middle" :font-size="Math.min(0.34, (l.spot.len * 0.9) / (l.label.length * 0.56))" font-weight="700" :fill="l.name === 'Restrooms' ? '#0f172a' : '#f8fafc'">{{ l.label }}</text>
+		</g>
+		<g v-for="c in circles" :key="`c${c.cell}`" :opacity="c.used ? 0.25 : 1">
+			<title>{{ c.used ? 'Bonus already gained' : `Bonus: ${circleHint(c)}, when a ride or stall covers it` }}</title>
+			<circle :cx="c.cell[1] + 0.5" :cy="c.cell[0] + 0.5" r="0.36" fill="#fde68a" stroke="#92400e" stroke-width="0.05" />
+			<text :x="c.cell[1] + 0.5" :y="c.cell[0] + 0.61" text-anchor="middle" font-size="0.3" font-weight="700" fill="#451a03">{{ circleText(c) }}</text>
+		</g>
 
 		<g v-for="[r, c] in player.paths" :key="`p${r},${c}`">
 			<rect :x="c + 0.04" :y="r + 0.04" width="0.92" height="0.92" rx="0.1" fill="#d6c39a" :opacity="connected.has(cellKey(r, c)) ? 1 : 0.5" />
@@ -91,10 +125,21 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<text v-for="(line, i) in nameTag(ride).lines" :key="i" :x="nameTag(ride).x" :y="nameTag(ride).y + (i - (nameTag(ride).lines.length - 1) / 2) * nameTag(ride).size * 1.05 + nameTag(ride).size * 0.35" text-anchor="middle" :font-size="nameTag(ride).size" font-weight="700" fill="#0b1220">{{ line }}</text>
 		</g>
 
+		<g v-for="m in markers" :key="m.uid" pointer-events="none">
+			<rect :x="m.cell[1] + 0.05" :y="m.cell[0] + m.y" width="0.9" height="0.26" rx="0.06" fill="#0c4a6e" />
+			<text :x="m.cell[1] + 0.5" :y="m.cell[0] + m.y + 0.2" text-anchor="middle" font-size="0.2" font-weight="700" fill="#e0f2fe">{{ m.text }}</text>
+		</g>
+		<g v-for="g in seated" :key="g.key" pointer-events="none">
+			<circle :cx="g.c + 0.5" :cy="g.r + 0.5" r="0.24" :fill="TYPE_HEX[g.t]" stroke="#0b1220" stroke-width="0.06" />
+			<text :x="g.c + 0.5" :y="g.r + 0.6" text-anchor="middle" font-size="0.28" font-weight="700" fill="#0b1220">{{ g.t[0] }}</text>
+		</g>
+
 		<g v-for="t in closedTags" :key="`closed-${t.uid}`" pointer-events="none">
 			<rect :x="t.x - t.width / 2" :y="t.y - 0.14" :width="t.width" height="0.28" rx="0.06" fill="#7f1d1d" />
 			<text :x="t.x" :y="t.y + t.font * 0.35" text-anchor="middle" :font-size="t.font" font-weight="700" fill="#fee2e2">{{ t.text }}</text>
 		</g>
+
+		<text v-if="locked" x="9.92" :y="locked - 0.12" text-anchor="end" font-size="0.3" fill="#94a3b8" pointer-events="none">Locked</text>
 
 		<g v-if="ghost?.length" pointer-events="none">
 			<rect v-for="[r, c] in ghost" :key="`g${r},${c}`" :x="c + 0.03" :y="r + 0.03" width="0.94" height="0.94" rx="0.08" :fill="ghostOk ? ghostColor : '#7f1d1d'" opacity="0.75" />

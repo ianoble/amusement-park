@@ -1,9 +1,10 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, NEW_RIDES, RIDES, SHOWS, USED_RIDES } from '../data/gameConfig';
-import { cellKey, checkCells, checkDemolish, demolish, emptySquares, fullParkRating, lockedRows, openRides, placedCells, refreshPark } from './park';
-import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState } from './types';
+import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, NEW_RIDES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId } from '../data/gameConfig';
+import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
+import { cellKey, checkCells, checkDemolish, demolish, lockedRows, newCircles, openRides, placedCells, refreshPark } from './park';
+import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
 
@@ -25,10 +26,17 @@ interface MoveCtx {
 export const quarterLine = (G: ParkState) => G.quarter * CONFIG.quarterLength;
 export const seats = (G: ParkState) => Object.keys(G.players);
 export const showDef = (name: string) => SHOWS.find((s) => s.name === name)!;
-/** Matches from before the option existed always had the Dealer. */
-export const usesDealer = (G: ParkState) => G.dealer ?? true;
-const lotsPerAuction = (G: ParkState) => CONFIG.lotsPerAuction[seats(G).length];
+export const usesDealer = (G: ParkState) => G.dealer;
+/** Matches from an earlier version of the rules can't be read or continued. */
+export const isCurrentRules = (G: ParkState) => G.rules === CONFIG.rules;
+export const season = (G: ParkState) => SEASONS[G.quarter - 1];
+export const isWinter = (G: ParkState) => G.quarter === SEASONS.length;
 const cashOf = (p: PlayerState) => p.cash ?? 0;
+/** Guests this player has to put back before anyone goes on. */
+export const overLimit = (p: PlayerState) => Math.max(0, countGuests(p.line) - CONFIG.lineLimit);
+
+/** Lowest rating first. Tied, the one who reached the last line later counts as lower. */
+const lowestFirst = (G: ParkState) => (a: string, b: string) => G.players[a].rating - G.players[b].rating || G.players[b].lineOrder! - G.players[a].lineOrder!;
 
 /** Calendar order: furthest back acts; on a tie, whoever arrived most recently. */
 function nextOnCalendar(G: ParkState): string | null {
@@ -37,84 +45,171 @@ function nextOnCalendar(G: ParkState): string | null {
 	return waiting[0]?.id ?? null;
 }
 
-/** Seats that can act right now (several, during hidden bids). */
+/** Seats that can act right now (several, when everyone decides at once). */
 export function actors(G: ParkState): string[] {
-	if (G.stage === 'play') return [nextOnCalendar(G)].filter((s): s is string => s != null);
-	if (G.stage === 'auction' && G.auction) {
-		const a = G.auction;
-		return a.lot == null ? [a.nominator] : seats(G).filter((s) => a.bids[s] === undefined);
+	const undecided = (done: (p: PlayerState) => boolean) => Object.values(G.players).filter((p) => !done(p)).map((p) => p.id);
+	if (!isCurrentRules(G)) return [];
+	switch (G.stage) {
+		case 'setup':
+			return undecided((p) => p.vision != null);
+		case 'play': {
+			const next = Object.values(G.players).find(overLimit)?.id ?? nextOnCalendar(G);
+			return next == null ? [] : [next];
+		}
+		case 'auction':
+			if (!G.auction) return [];
+			return G.auction.lot == null ? [G.auction.nominator] : seats(G).filter((s) => G.auction!.bids[s] === undefined);
+		case 'morning':
+			return undecided((p) => !!p.seated);
+		case 'wander':
+			return G.wanderer ? [G.wanderer] : [];
+		case 'opening':
+			return seats(G).filter((s) => G.showBids[s] === undefined);
 	}
-	if (G.stage === 'opening') return seats(G).filter((s) => G.showBids[s] === undefined);
 	return [];
 }
+
+/** Most Overtime this build can use: it always takes at least 1 week. */
+export function maxOvertime(p: PlayerState, ride: string, cells: Cell[]): number {
+	return buildWeeks(p, ride, cells) - 1;
+}
+/** Weeks a build takes before Overtime. */
+export function buildWeeks(p: PlayerState, ride: string, cells: Cell[]): number {
+	return Math.max(1, RIDES[ride].weeks - newCircles(p, cells).reduce((n, c) => n + (c.skip ?? 0), 0));
+}
+
+/** Parks a wandering guest could go to. */
+export function wanderTargets(G: ParkState, seat: string): string[] {
+	return seats(G).filter((s) => s !== seat && freeSeats(G.players[s]).length);
+}
+const freeSeats = (p: PlayerState) => ridesWithSeats(p).filter((r) => (r.afternoon?.length ?? 0) < seatsOn(p, r));
 
 /** Shows this player meets the requirement for. */
 export function qualifiedShows(G: ParkState, seat: string): string[] {
 	return G.shows.filter((name) => openRides(G.players[seat], showDef(name).type) >= showDef(name).needed);
 }
 
+/** What a player can spend weeks on. */
+const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'advertise', 'unlockRow', 'demolish', 'winterJob', 'rest'];
+
+const isGuestList = (x: unknown): x is GuestType[] => Array.isArray(x) && x.every((t) => GUEST_TYPES.includes(t as GuestType));
+const hasGuests = (p: PlayerState, list: GuestType[]) => GUEST_TYPES.every((t) => tally(list)[t] <= p.line[t]);
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
 
 /** true, or why the move isn't allowed. Shared by the UI and the server. */
 export function checkMove(G: ParkState, seat: string, name: string, args: unknown[]): true | string {
+	if (!isCurrentRules(G)) return 'This match was started under earlier rules';
 	const me = G.players?.[seat];
 	if (!me) return 'You are not in this game';
 	if (!actors(G).includes(seat)) return 'Not your turn';
 	const cash = cashOf(me);
 
-	const placement = (ride: string, p: unknown): true | string => {
+	const placement = (ride: string, p: unknown, overtime: unknown, cost: number): true | string => {
 		const pl = p as Placement;
 		if (!pl || !isInt(pl.row) || !isInt(pl.col) || !isInt(pl.rotation) || typeof pl.flipped !== 'boolean') return 'Choose where it goes';
-		return checkCells(me, placedCells(ride, pl));
+		const cells = placedCells(ride, pl);
+		const fits = checkCells(me, cells);
+		return fits === true ? affordsOvertime(overtime, maxOvertime(me, ride, cells), cost) : fits;
+	};
+	const affordsOvertime = (weeks: unknown = 0, max: number, cost: number): true | string => {
+		if (!isInt(weeks) || weeks < 0) return 'Skip a whole number of weeks';
+		if (weeks > max) return 'A build always takes at least 1 week';
+		return cash >= cost + weeks * CONFIG.overtimeCost ? true : `That costs $${cost + weeks * CONFIG.overtimeCost} with Overtime`;
 	};
 
-	if (['build', 'install', 'layPaths', 'runPark', 'unlockRow', 'demolish'].includes(name) && G.stage !== 'play') return 'You can only do that during the season';
+	if (ACTIONS.includes(name)) {
+		if (G.stage !== 'play') return 'You can only do that during a season';
+		if (overLimit(me)) return `Your line holds ${CONFIG.lineLimit} guests. Put some back first`;
+		if (me.carry && name !== 'finishBuild') return 'Finish your unfinished ride first';
+	}
 	switch (name) {
 		case 'build': {
 			const def = Object.hasOwn(RIDES, String(args[0])) ? RIDES[String(args[0])] : null;
 			if (!def || def.used) return 'No such ride';
 			if (def.type !== 'Stall' && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
 			if (cash < def.cost) return `${def.name} costs $${def.cost}`;
-			return placement(def.name, args[1]);
+			return placement(def.name, args[1], args[2], def.cost);
 		}
 		case 'install':
 			if (!me.held.includes(String(args[0]))) return "You don't have that ride waiting";
-			return placement(String(args[0]), args[1]);
+			return placement(String(args[0]), args[1], args[2], 0);
+		case 'finishBuild':
+			return me.carry ? affordsOvertime(args[0], me.carry.weeks - 1, 0) : 'You have no unfinished ride';
 		case 'demolish':
 		case 'layPaths': {
 			const cells = args[0] as Cell[];
 			if (!Array.isArray(cells) || !cells.length || !cells.every((c) => Array.isArray(c) && c.length === 2)) return 'Choose at least one square';
 			if (name === 'layPaths' && cells.length > CONFIG.pathsPerAction) return `At most ${CONFIG.pathsPerAction} path squares`;
 			if (new Set(cells.map((c) => cellKey(...c))).size !== cells.length) return 'Choose different squares';
-			return name === 'demolish' ? checkDemolish(me, cells) : checkCells(me, cells);
+			return name === 'demolish' ? checkDemolish(me, cells) : checkCells(me, cells, true);
 		}
-		case 'runPark': {
-			const weeks = args[0] ?? 1;
-			if (!isInt(weeks) || weeks < 1) return 'Run the park for at least 1 week';
-			return me.week + weeks <= quarterLine(G) ? true : 'That runs past the end of the quarter';
-		}
-		case 'unlockRow':
-			if (!lockedRows(me)) return 'Every row is unlocked';
-			return cash >= CONFIG.unlockRowCost ? true : `Unlocking a row costs $${CONFIG.unlockRowCost}`;
-		case 'nominate': {
-			if (G.stage !== 'auction' || !G.auction || G.auction.lot != null) return 'Not time to nominate';
-			const lot = isInt(args[0]) ? G.lots[args[0]] : undefined;
-			if (!lot || lot.status !== 'open') return 'That lot is gone';
-			if (cash < RIDES[lot.ride].minBid) return `You can't afford the minimum bid of $${RIDES[lot.ride].minBid}`;
+		case 'rest':
 			return true;
+		case 'advertise':
+			if (isWinter(G)) return "You can't advertise in winter";
+			if (me.week + CONFIG.advertiseWeeks > quarterLine(G)) return 'That runs past the end of the season';
+			return G.town.includes(args[0] as GuestType) ? true : 'Choose a guest from the town';
+		case 'returnGuests': {
+			const over = G.stage === 'play' ? overLimit(me) : 0;
+			const back = args[0] as GuestType[];
+			if (!over) return 'Your line is not too long';
+			if (!isGuestList(back) || back.length !== over) return `Choose ${plural(over, 'guest')} to put back`;
+			return hasGuests(me, back) ? true : "You don't have those guests";
+		}
+		case 'winterJob': {
+			const job = JOBS.find((j) => j.id === args[0]);
+			if (!job) return 'No such job';
+			if (!isWinter(G)) return 'Jobs are only for winter';
+			if (me.jobs.includes(job.id)) return "You've already done that job";
+			if (me.week + job.weeks > quarterLine(G)) return `There aren't ${plural(job.weeks, 'week')} left`;
+			if (cash < job.cost) return `${job.name} costs $${job.cost}`;
+			if (job.id === 'staff' || job.id === 'test') return ridesWithSeats(me).some((r) => r.uid === args[1]) ? true : 'Choose one of your open rides';
+			if (job.id === 'posters') {
+				const picks = args[1] as GuestType[];
+				const needed = Math.min(POSTER_GUESTS, G.town.length);
+				if (!isGuestList(picks) || picks.length !== needed) return `Choose ${plural(needed, 'guest')} from the town`;
+				const town = tally(G.town);
+				return GUEST_TYPES.every((t) => tally(picks)[t] <= town[t]) ? true : 'Those guests are not in the town';
+			}
+			return true;
+		}
+		case 'keepVision':
+			if (G.stage !== 'setup') return 'Visions are chosen before the game';
+			return me.visionsDealt.includes(String(args[0])) ? true : 'You were not dealt that vision';
+		case 'seatGuests': {
+			if (G.stage !== 'morning') return 'It is not opening morning';
+			const seating = args[0] as Seating;
+			if (!seating || typeof seating !== 'object' || Array.isArray(seating)) return 'Choose who sits where';
+			for (const [uid, list] of Object.entries(seating)) {
+				const ride = ridesWithSeats(me).find((r) => r.uid === uid);
+				if (!ride || !isGuestList(list)) return 'Guests can only sit on your open rides';
+				if (list.length > seatsOn(me, ride)) return `${ride.ride} has ${plural(seatsOn(me, ride), 'seat')}`;
+			}
+			return hasGuests(me, Object.values(seating).flat()) ? true : "You don't have that many guests";
+		}
+		case 'sendGuest':
+			if (G.stage !== 'wander') return 'Nobody is wandering yet';
+			return wanderTargets(G, seat).includes(String(args[0])) ? true : 'That park has no empty seat';
+		case 'unlockRow':
+			if (!lockedRows(me)) return 'Every row is cleared';
+			return cash >= CONFIG.unlockRowCost ? true : `Clearing a row costs $${CONFIG.unlockRowCost}`;
+		case 'nominate': {
+			if (G.stage !== 'auction' || !G.auction || G.auction.lot != null) return 'Not time to choose a ride';
+			const lot = isInt(args[0]) ? G.lots[args[0]] : undefined;
+			return lot?.status === 'open' ? true : 'That ride is gone';
 		}
 		case 'bid': {
 			if (G.stage !== 'auction' || G.auction?.lot == null) return 'Nothing to bid on';
 			const amount = args[0];
 			const min = RIDES[G.lots[G.auction.lot].ride].minBid;
 			if (!isInt(amount) || amount < 0) return 'Bid a whole number of dollars';
-			if (amount === 0) return G.auction.nominator === seat ? `You nominated this lot, so you must bid at least $${min}` : true;
+			if (amount === 0) return true;
 			if (amount < min) return `The minimum bid is $${min}`;
 			if (amount > cash) return `You only have $${cash}`;
 			return true;
 		}
 		case 'commitShows': {
-			if (G.stage !== 'opening') return 'The Grand Opening has not started';
+			if (G.stage !== 'opening') return 'The shows have not started';
 			const split = args[0] as Record<string, number>;
 			if (!split || typeof split !== 'object' || Array.isArray(split)) return 'Choose your show bids';
 			const ok = qualifiedShows(G, seat);
@@ -147,7 +242,7 @@ function record(G: ParkState, type: string, seat: string | null, data: Record<st
 		seat,
 		quarter: G.quarter,
 		data,
-		after: Object.fromEntries(Object.values(G.players).map((p) => [p.id, { week: p.week, cash: cashOf(p), rating: p.rating, income: p.income }])),
+		after: Object.fromEntries(Object.values(G.players).map((p) => [p.id, { week: p.week, cash: cashOf(p), rating: p.rating }])),
 	});
 }
 
@@ -157,7 +252,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // Calendar
 // ---------------------------------------------------------------------------
 
-/** Move along the calendar, stopping at the quarter line. Returns the weeks left over. */
+/** Move along the calendar, stopping at the line. Returns the weeks left over. */
 function advance(G: ParkState, p: PlayerState, weeks: number): number {
 	const line = quarterLine(G);
 	const target = Math.min(line, p.week + weeks);
@@ -174,7 +269,7 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 	const ride = p.rides.find((r) => r.uid === uid)!;
 	p.carry = left > 0 ? { uid, weeks: left } : null;
 	if (left > 0) {
-		log(G, p.id, quarterLine(G) >= CONFIG.weeks ? `will not finish ${ride.ride} before the Grand Opening` : `has ${plural(left, 'week')} left on ${ride.ride}, carried into next quarter`);
+		log(G, p.id, isWinter(G) ? `will not finish ${ride.ride} before the Grand Opening` : `has ${plural(left, 'week')} left on ${ride.ride}, to finish next season`);
 		return;
 	}
 	ride.built = true;
@@ -184,33 +279,47 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 	logOpenings(G, p, wasOpen, uid);
 }
 
+function drawToLine(G: ParkState, p: PlayerState, n: number): GuestType[] {
+	const drawn = Array.from({ length: n }, () => G.bag.pop()).filter((t): t is GuestType => !!t);
+	for (const t of drawn) p.line[t]++;
+	return drawn;
+}
+
+function refillTown(G: ParkState) {
+	while (G.town.length < CONFIG.townSize && G.bag.length) G.town.push(G.bag.pop()!);
+}
+
 function logOpenings(G: ParkState, p: PlayerState, wasOpen: Set<string>, skip?: string) {
 	for (const r of p.rides) if (r.open && !wasOpen.has(r.uid) && r.uid !== skip) log(G, p.id, `opened ${r.ride}`);
 }
 
 /** After any play action: carry on with the calendar, or resolve the quarter. */
 function afterAction(c: MoveCtx) {
-	if (nextOnCalendar(c.G) == null) endQuarter(c);
+	// A line that's too long is settled before anything else.
+	if (!Object.values(c.G.players).some(overLimit) && nextOnCalendar(c.G) == null) endQuarter(c);
 	passControl(c);
 }
 
 /** Tell boardgame.io who acts next. */
 function passControl({ G, events }: MoveCtx) {
 	const next = actors(G);
-	if (G.stage === 'play') events.endTurn({ next: next[0] });
+	if (G.stage === 'play' && next.length) events.endTurn({ next: next[0] });
 	else if (next.length) events.setActivePlayers({ value: Object.fromEntries(next.map((s) => [s, G.stage])) });
 }
 
 function endQuarter(c: MoveCtx) {
 	const { G } = c;
-	log(G, null, `Quarter ${G.quarter} ends.`);
+	log(G, null, `${season(G)} ends.`);
+	if (isWinter(G)) return startOpening(c);
+	log(G, null, 'Preview day!');
 	for (const p of Object.values(G.players)) {
-		p.cash = cashOf(p) + p.income;
-		log(G, p.id, `collected $${p.income} income`);
+		const day = previewDay(p);
+		G.previews[p.id] = day;
+		p.cash = cashOf(p) + day.total;
+		log(G, p.id, `earned $${day.total}${day.rides.length ? `: ${day.rides.map((r) => `${r.ride} $${r.paid}`).join(', ')}` : ''}`);
 	}
-	record(G, 'income', null, { income: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.income])) });
-	if (quarterLine(G) >= CONFIG.weeks) startOpening(c);
-	else startAuction(c);
+	record(G, 'previewDay', null, { ...G.previews });
+	startAuction(c);
 }
 
 function startNextQuarter(c: MoveCtx) {
@@ -219,15 +328,11 @@ function startNextQuarter(c: MoveCtx) {
 	G.dealerDeck = [];
 	G.quarter++;
 	G.stage = 'play';
-	const order = Object.values(G.players).sort((a, b) => a.lineOrder! - b.lineOrder!);
-	for (const p of order) p.lineOrder = null;
-	log(G, null, `Quarter ${G.quarter} begins.`);
-	if (quarterLine(G) < CONFIG.weeks) revealLots(G, c.random);
-	else G.lots = [];
-	// Unfinished builds use up their weeks before anything else.
-	for (const p of order) if (p.carry) construct(G, p, p.carry.uid, p.carry.weeks);
-	record(G, 'quarterStart', null, { lots: G.lots.map((l) => ({ ...l })) });
-	if (nextOnCalendar(G) == null) endQuarter(c);
+	for (const p of Object.values(G.players)) p.lineOrder = null;
+	log(G, null, `${season(G)} begins.`);
+	if (isWinter(G)) G.lots = [];
+	else revealLots(G, c.random);
+	record(G, 'seasonStart', null, { lots: G.lots.map((l) => ({ ...l })) });
 }
 
 // ---------------------------------------------------------------------------
@@ -235,12 +340,7 @@ function startNextQuarter(c: MoveCtx) {
 // ---------------------------------------------------------------------------
 
 function revealLots(G: ParkState, random: Random) {
-	const names: string[] = [];
-	for (let i = 0; i < lotsPerAuction(G); i++) {
-		// Avoid the same ride twice in one auction while there's a choice.
-		const fresh = G.usedDeck.findIndex((r) => !names.includes(r));
-		names.push(...G.usedDeck.splice(Math.max(0, fresh), 1));
-	}
+	const names = G.usedDeck.splice(0, CONFIG.lotsPerAuction[seats(G).length]);
 	const hot = new Set(usesDealer(G) ? random.Shuffle(names.map((_, i) => i)).slice(0, CONFIG.hotLots) : []);
 	G.lots = names.map((ride, i): Lot => ({ ride, hot: hot.has(i), status: 'open' }));
 	log(G, null, `Next auction: ${G.lots.map((l) => l.ride + (l.hot ? ' (hot)' : '')).join(', ')}.`);
@@ -265,42 +365,30 @@ function startAuction(c: MoveCtx) {
 	G.stage = 'auction';
 	G.dealerDeck = dealerDeck(G, random);
 	G.auctionResults = [];
-	// Lowest rating nominates first; tied, whoever reached the line last.
-	const [first] = Object.values(G.players).sort((a, b) => a.rating - b.rating || b.lineOrder! - a.lineOrder!);
+	const [first] = seats(G).sort(lowestFirst(G));
 	log(G, null, 'The auction begins.');
-	nextNomination(c, first.id);
+	nextNomination(c, first);
 }
 
-function nextNomination(c: MoveCtx, scheduled: string) {
+function nextNomination(c: MoveCtx, nominator: string) {
 	const { G } = c;
-	const open = G.lots.filter((l) => l.status === 'open');
-	const canNominate = (s: string) => open.some((l) => RIDES[l.ride].minBid <= cashOf(G.players[s]));
-	const nominator = around(G, scheduled).find(canNominate);
-	if (!nominator) {
-		if (open.length) {
-			for (const l of open) l.status = 'scrapped';
-			log(G, null, `Nobody can afford a minimum bid. Scrapped: ${open.map((l) => l.ride).join(', ')}.`);
-			record(G, 'scrapped', null, { rides: open.map((l) => l.ride) });
-		}
-		startNextQuarter(c);
-		return;
-	}
-	if (nominator !== scheduled) log(G, scheduled, "can't afford a minimum bid, so the nomination passes");
-	G.auction = { scheduled, nominator, lot: null, bids: {} };
+	if (G.lots.some((l) => l.status === 'open')) G.auction = { nominator, lot: null, bids: {} };
+	else startNextQuarter(c);
 }
 
 function resolveLot(c: MoveCtx) {
 	const { G } = c;
 	const a = G.auction!;
 	const lot = G.lots[a.lot!];
-	const cards = usesDealer(G) ? G.dealerDeck.splice(0, lot.hot ? CONFIG.dealerCardsForHotLot : 1) : [];
-	const dealerBid = cards.length ? RIDES[lot.ride].minBid + Math.max(...cards) : null;
 	const bids = { ...a.bids };
+	const anyBid = Object.values(bids).some((b) => b > 0);
+	// The Dealer only bids against somebody.
+	const cards = usesDealer(G) && anyBid ? G.dealerDeck.splice(0, lot.hot ? CONFIG.dealerCardsForHotLot : 1) : [];
+	const dealerBid = cards.length ? RIDES[lot.ride].minBid + Math.max(...cards) : null;
 	// Highest bid; player ties go to whoever reached the line first, and players beat the Dealer on ties.
 	const [best] = seats(G).sort((x, y) => bids[y] - bids[x] || G.players[x].lineOrder! - G.players[y].lineOrder!);
-	// Without the Dealer someone always wins, because the nominator has to bid.
-	const winner = dealerBid == null || bids[best] >= dealerBid ? best : null;
-	const price = winner ? bids[best] : dealerBid!;
+	const winner = anyBid && bids[best] >= (dealerBid ?? 0) ? best : null;
+	const price = winner ? bids[best] : (dealerBid ?? 0);
 	G.auctionResults.push({ ride: lot.ride, hot: lot.hot, bids, dealerCards: cards, dealerBid, winner, price });
 	if (winner) {
 		const p = G.players[winner];
@@ -310,12 +398,15 @@ function resolveLot(c: MoveCtx) {
 		lot.winner = winner;
 		lot.price = price;
 		log(G, winner, `won ${lot.ride} for $${price}${dealerBid == null ? '' : ` (Dealer bid $${dealerBid})`}`);
+	} else if (!anyBid) {
+		lot.status = 'unsold';
+		log(G, null, `Nobody wanted ${lot.ride}, so it leaves the game.`);
 	} else {
 		lot.status = 'dealer';
 		log(G, null, `The Scrap Dealer took ${lot.ride} with $${dealerBid}.`);
 	}
 	record(G, 'auctionResult', winner, { ride: lot.ride, hot: lot.hot, nominator: a.nominator, bids, dealerCards: cards, dealerBid, price });
-	nextNomination(c, around(G, a.scheduled)[1]);
+	nextNomination(c, around(G, a.nominator)[1]);
 }
 
 // ---------------------------------------------------------------------------
@@ -323,79 +414,205 @@ function resolveLot(c: MoveCtx) {
 // ---------------------------------------------------------------------------
 
 function startOpening(c: MoveCtx) {
+	const { G, random } = c;
+	G.stage = 'morning';
+	G.bag = random.Shuffle([...G.bag, ...G.town]);
+	G.town = [];
+	log(G, null, 'The Grand Opening! Every rating is cut in half.');
+	for (const p of Object.values(G.players)) {
+		const start = Math.ceil(p.rating / 2);
+		const decorate = p.jobs.includes('decorate') ? DECORATE_RATING : 0;
+		p.score = { start, decorate, morning: 0, walkIns: 0, wanderers: 0, shows: 0, vision: 0 };
+		p.rating = start + decorate;
+		log(G, p.id, `starts the day on ${p.rating} rating`);
+	}
+	record(G, 'openingStart', null, { visions: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.vision])) });
+	// Nothing to decide without guests or seats.
+	for (const p of Object.values(G.players)) if (!countGuests(p.line) || !openSeats(p)) seatGuests(G, p, {});
+	if (!actors(G).length) startAfternoon(c);
+}
+
+function gain(p: PlayerState, part: keyof Score, rating: number) {
+	p.score![part] += rating;
+	p.rating += rating;
+}
+
+function seatGuests(G: ParkState, p: PlayerState, seating: Seating) {
+	const paid = p.rides.filter((r) => RIDES[r.ride].type === 'Stall').reduce((n, r) => n + r.income, 0);
+	let cash = paid;
+	let rating = 0;
+	for (const r of p.rides) {
+		r.morning = [...(seating[r.uid] ?? [])];
+		for (const t of r.morning) p.line[t]--;
+		if (!r.morning.length) continue;
+		const s = morningScore(p, r, r.morning, seats(G).length);
+		rating += s.rating;
+		cash += s.cash;
+	}
+	p.seated = true;
+	gain(p, 'morning', rating);
+	p.cash = cashOf(p) + cash;
+	p.visionMet = meetsVision(p, p.vision, Object.fromEntries(p.rides.map((r) => [r.uid, r.morning!])));
+	log(G, p.id, `seated ${plural(Object.values(seating).flat().length, 'guest')} for ${rating} rating${cash ? ` and $${cash}` : ''}`);
+	record(G, 'morning', p.id, { seating, rating, cash });
+}
+
+function startAfternoon(c: MoveCtx) {
+	const { G } = c;
+	log(G, null, 'Afternoon: the morning guests go home happy, and every seat is empty again.');
+	const drawn: { guest: GuestType; to: string | null }[] = [];
+	for (let i = 0; i < CONFIG.walkIns[seats(G).length] && G.bag.length; i++) {
+		const guest = G.bag.pop()!;
+		const spot = (s: string) => freeSeats(G.players[s]).find((r) => RIDES[r.ride].type === guest);
+		const [to] = seats(G).filter(spot).sort(lowestFirst(G));
+		drawn.push({ guest, to: to ?? null });
+		if (!to) {
+			log(G, null, `A ${guest} guest walked in, found no seat and went home.`);
+			continue;
+		}
+		const ride = spot(to)!;
+		(ride.afternoon ??= []).push(guest);
+		gain(G.players[to], 'walkIns', CONFIG.walkInRating);
+		log(G, to, `welcomed a ${guest} walk-in on ${ride.ride} (+${CONFIG.walkInRating} rating)`);
+	}
+	record(G, 'walkIns', null, { drawn });
+	G.stage = 'wander';
+	wander(c, seats(G).sort(lowestFirst(G))[0]);
+}
+
+/** Send waiting guests off one at a time, stopping whenever a player has a choice of parks. */
+function wander(c: MoveCtx, from: string) {
+	const { G } = c;
+	G.wanderer = null;
+	for (let seat = from, passed = 0; passed < seats(G).length; seat = around(G, seat)[1]) {
+		const targets = countGuests(G.players[seat].line) ? wanderTargets(G, seat) : [];
+		if (targets.length > 1) {
+			G.wanderer = seat;
+			return;
+		}
+		if (targets.length) sendGuest(G, seat, targets[0]);
+		passed = targets.length ? 0 : passed + 1;
+	}
+	for (const p of Object.values(G.players)) p.line = noGuests();
+	startShows(c);
+}
+
+function sendGuest(G: ParkState, seat: string, to: string) {
+	const guest = listGuests(G.players[seat].line)[0];
+	G.players[seat].line[guest]--;
+	const host = G.players[to];
+	const ride = freeSeats(host)[0];
+	(ride.afternoon ??= []).push(guest);
+	gain(host, 'wanderers', CONFIG.wandererRating);
+	log(G, seat, `lost a tired ${guest} guest to {@${to}} (+${CONFIG.wandererRating} rating for them)`);
+	record(G, 'wanderer', seat, { guest, to });
+}
+
+function startShows(c: MoveCtx) {
 	const { G } = c;
 	G.stage = 'opening';
-	log(G, null, `The Grand Opening! Shows: ${G.shows.join(', ')}.`);
-	// Nothing to decide without a qualifying show.
+	log(G, null, `Night falls. Shows: ${G.shows.join(', ')}.`);
 	for (const s of seats(G)) {
 		if (!qualifiedShows(G, s).length) {
 			G.showBids[s] = {};
 			log(G, s, "doesn't qualify for any show");
 		}
 	}
-	if (!actors(G).length) resolveOpening(G);
+	if (!actors(G).length) finishOpening(G);
 }
 
-function resolveOpening(G: ParkState) {
+function finishOpening(G: ParkState) {
 	for (const show of G.shows) {
 		const bids = Object.fromEntries(seats(G).map((s) => [s, G.showBids[s][show] ?? 0]));
-		const [best] = seats(G).sort((x, y) => bids[y] - bids[x] || G.players[x].lineOrder! - G.players[y].lineOrder!);
+		// Tied bids go to the lower rating.
+		const [best] = seats(G).sort(lowestFirst(G)).sort((x, y) => bids[y] - bids[x]);
 		const winner = bids[best] >= CONFIG.minShowBid ? best : null;
 		G.showResults.push({ show, bids, winner });
 		if (winner) {
 			G.players[winner].showsWon.push(show);
+			gain(G.players[winner], 'shows', CONFIG.showRating);
 			log(G, winner, `won the ${show} with $${bids[winner]} (+${CONFIG.showRating} rating)`);
 		} else log(G, null, `Nobody won the ${show}.`);
 	}
-	for (const p of Object.values(G.players)) {
-		p.cash = cashOf(p) - Object.values(G.showBids[p.id]).reduce((n, b) => n + b, 0);
-		const empty = emptySquares(p);
-		p.fullPark = fullParkRating(empty);
-		if (p.fullPark) log(G, p.id, `gained ${p.fullPark} rating for a full park (${plural(empty, 'empty square')})`);
-		refreshPark(p);
+	for (const p of Object.values(G.players)) p.cash = cashOf(p) - Object.values(G.showBids[p.id]).reduce((n, b) => n + b, 0);
+	for (const s of seats(G).sort(lowestFirst(G))) {
+		const p = G.players[s];
+		if (p.visionMet) gain(p, 'vision', CONFIG.visionRating);
+		log(G, s, `revealed ${p.vision}: ${p.visionMet ? `achieved (+${CONFIG.visionRating} rating)` : 'not achieved'}`);
 	}
 	G.stage = 'over';
-	const [winner] = ranking(G);
-	log(G, winner, 'wins the game');
-	record(G, 'gameOver', winner, { shows: G.showResults.map((r) => ({ ...r })), emptySquares: Object.fromEntries(Object.values(G.players).map((p) => [p.id, emptySquares(p)])), ranking: ranking(G) });
+	const won = winners(G);
+	for (const w of won) log(G, w, won.length > 1 ? 'shares the victory' : 'wins the game');
+	record(G, 'gameOver', won[0], { shows: G.showResults.map((r) => ({ ...r })), scores: Object.fromEntries(Object.values(G.players).map((p) => [p.id, { ...p.score }])), ranking: ranking(G), winners: won });
 }
 
-/** Rating, then shows won, then who reached the last line first. */
+const byResult = (a: PlayerState, b: PlayerState) => b.rating - a.rating || b.showsWon.length - a.showsWon.length;
+
+/** Rating, then shows won. Anyone still tied is level. */
 export function ranking(G: ParkState): string[] {
-	return Object.values(G.players)
-		.sort((a, b) => b.rating - a.rating || b.showsWon.length - a.showsWon.length || (a.lineOrder ?? 0) - (b.lineOrder ?? 0))
-		.map((p) => p.id);
+	return Object.values(G.players).sort(byResult).map((p) => p.id);
+}
+/** Several players if they tie on rating and shows. */
+export function winners(G: ParkState): string[] {
+	const first = G.players[ranking(G)[0]];
+	return ranking(G).filter((s) => byResult(first, G.players[s]) === 0);
 }
 
 // ---------------------------------------------------------------------------
 // Moves
 // ---------------------------------------------------------------------------
 
-function placeRide(c: MoveCtx, name: string, placement: Placement) {
-	const { G, playerID } = c;
-	const p = G.players[playerID];
+function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: number) {
+	const { G } = c;
+	const p = G.players[c.playerID];
 	const uid = `r${++G.counter}`;
-	p.rides.push({ uid, ride: name, cells: placedCells(name, placement), built: false, open: false, rating: 0, income: 0 });
-	construct(G, p, uid, RIDES[name].weeks);
+	const cells = placedCells(name, placement);
+	const weeks = buildWeeks(p, name, cells) - overtime;
+	payOvertime(G, p, overtime);
+	p.rides.push({ uid, ride: name, cells, built: false, open: false, rating: 0, income: 0 });
+	for (const circle of newCircles(p, cells)) {
+		p.circles.push(cellKey(...circle.cell));
+		if (circle.cash) p.cash = cashOf(p) + circle.cash;
+		if (circle.rating) p.circleRating += circle.rating;
+		const drawn = circle.guests ? drawToLine(G, p, circle.guests) : [];
+		const what = circle.cash ? `$${circle.cash}` : circle.rating ? `${circle.rating} rating` : circle.skip ? `${plural(circle.skip, 'week')} off the build` : guestText(drawn) || 'no guests, because the bag is empty';
+		log(G, p.id, `covered a bonus circle: ${what}`);
+	}
+	refreshPark(p);
+	construct(G, p, uid, weeks);
+}
+
+function payOvertime(G: ParkState, p: PlayerState, weeks: number) {
+	if (!weeks) return;
+	p.cash = cashOf(p) - weeks * CONFIG.overtimeCost;
+	log(G, p.id, `paid $${weeks * CONFIG.overtimeCost} Overtime to skip ${plural(weeks, 'week')}`);
 }
 
 const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
-	build(c, name: string, placement: Placement) {
+	build(c, name: string, placement: Placement, overtime = 0) {
 		const p = c.G.players[c.playerID];
 		const def = RIDES[name];
 		p.cash = cashOf(p) - def.cost;
 		if (def.type !== 'Stall') c.G.supply[name]--;
 		log(c.G, p.id, `built ${name} for $${def.cost} (${plural(def.weeks, 'week')})`);
-		placeRide(c, name, placement);
-		record(c.G, 'build', p.id, { ride: name, placement });
+		placeRide(c, name, placement, overtime);
+		record(c.G, 'build', p.id, { ride: name, placement, overtime });
 		afterAction(c);
 	},
-	install(c, name: string, placement: Placement) {
+	install(c, name: string, placement: Placement, overtime = 0) {
 		const p = c.G.players[c.playerID];
 		p.held.splice(p.held.indexOf(name), 1);
-		log(c.G, p.id, `installed ${name} (${plural(RIDES[name].weeks, 'week')})`);
-		placeRide(c, name, placement);
-		record(c.G, 'install', p.id, { ride: name, placement });
+		log(c.G, p.id, `placed ${name} (${plural(RIDES[name].weeks, 'week')})`);
+		placeRide(c, name, placement, overtime);
+		record(c.G, 'install', p.id, { ride: name, placement, overtime });
+		afterAction(c);
+	},
+	finishBuild(c, overtime = 0) {
+		const p = c.G.players[c.playerID];
+		const { uid, weeks } = p.carry!;
+		payOvertime(c.G, p, overtime);
+		construct(c.G, p, uid, weeks - overtime);
+		record(c.G, 'finishBuild', p.id, { overtime });
 		afterAction(c);
 	},
 	layPaths(c, cells: Cell[]) {
@@ -422,15 +639,89 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'demolish', p.id, { cells, ...(stall ? { stall } : {}) });
 		afterAction(c);
 	},
-	runPark(c, weeks = 1) {
+	rest(c) {
 		const { G } = c;
 		const p = G.players[c.playerID];
-		const earned = weeks * CONFIG.runParkCash;
+		const weeks = quarterLine(G) - p.week;
+		const earned = isWinter(G) ? 0 : weeks * CONFIG.restCash;
 		p.cash = cashOf(p) + earned;
 		advance(G, p, weeks);
-		log(G, p.id, `ran the park for ${plural(weeks, 'week')}, earning $${earned}`);
-		record(G, 'runPark', p.id, { weeks });
+		log(G, p.id, `rested for ${plural(weeks, 'week')}${earned ? `, earning $${earned}` : ''}`);
+		record(G, 'rest', p.id, { weeks });
 		afterAction(c);
+	},
+	advertise(c, pick: GuestType) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		G.town.splice(G.town.indexOf(pick), 1);
+		p.line[pick]++;
+		const drawn = drawToLine(G, p, 1);
+		refillTown(G);
+		advance(G, p, CONFIG.advertiseWeeks);
+		log(G, p.id, `advertised: ${pick} from the town${drawn.length ? ` and ${drawn[0]} from the bag` : ''}`);
+		record(G, 'advertise', p.id, { pick, drawn });
+		afterAction(c);
+	},
+	returnGuests(c, back: GuestType[]) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		for (const t of back) p.line[t]--;
+		G.bag = c.random.Shuffle([...G.bag, ...back]);
+		log(G, p.id, `put ${guestText(back)} back in the bag`);
+		record(G, 'returnGuests', p.id, { back });
+		afterAction(c);
+	},
+	winterJob(c, id: JobId, choice?: string | GuestType[]) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		const job = JOBS.find((j) => j.id === id)!;
+		p.cash = cashOf(p) - job.cost;
+		p.jobs.push(id);
+		const ride = p.rides.find((r) => r.uid === choice)?.ride;
+		let detail = '';
+		if (id === 'staff') p.staffed = choice as string;
+		if (id === 'test') p.extraSeat = choice as string;
+		if (ride) detail = ` on ${ride}`;
+		if (id === 'posters') {
+			for (const t of choice as GuestType[]) {
+				G.town.splice(G.town.indexOf(t), 1);
+				p.line[t]++;
+			}
+			detail = `: ${guestText(choice as GuestType[])}`;
+			refillTown(G);
+		}
+		if (id === 'tickets') {
+			const earned = countGuests(p.line) * TICKET_CASH;
+			p.cash += earned;
+			detail = ` for $${earned}`;
+		}
+		advance(G, p, job.weeks);
+		log(G, p.id, `did a winter job: ${job.name}${detail}`);
+		record(G, 'winterJob', p.id, { job: id, choice });
+		afterAction(c);
+	},
+	keepVision(c, name: string) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		p.vision = name;
+		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt });
+		if (!actors(G).length) {
+			G.stage = 'play';
+			log(G, null, 'Everyone has a secret vision. Spring begins.');
+		}
+		passControl(c);
+	},
+	seatGuests(c, seating: Seating) {
+		const { G } = c;
+		seatGuests(G, G.players[c.playerID], seating);
+		if (!actors(G).length) startAfternoon(c);
+		passControl(c);
+	},
+	sendGuest(c, to: string) {
+		const { G } = c;
+		sendGuest(G, c.playerID, to);
+		wander(c, around(G, c.playerID)[1]);
+		passControl(c);
 	},
 	unlockRow(c) {
 		const { G } = c;
@@ -438,14 +729,14 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		p.cash = cashOf(p) - CONFIG.unlockRowCost;
 		p.lockedRows = lockedRows(p) - 1;
 		advance(G, p, CONFIG.unlockRowWeeks);
-		log(G, p.id, `unlocked a back row for $${CONFIG.unlockRowCost}`);
+		log(G, p.id, `cleared a back row for $${CONFIG.unlockRowCost}`);
 		record(G, 'unlockRow', p.id, { left: p.lockedRows });
 		afterAction(c);
 	},
 	nominate(c, index: number) {
 		const { G } = c;
 		G.auction!.lot = index;
-		log(G, c.playerID, `nominated ${G.lots[index].ride}`);
+		log(G, c.playerID, `put ${G.lots[index].ride} up for sale`);
 		record(G, 'nominate', c.playerID, { ride: G.lots[index].ride });
 		passControl(c);
 	},
@@ -459,13 +750,13 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const { G } = c;
 		G.showBids[c.playerID] = Object.fromEntries(Object.entries(split).filter(([, n]) => n > 0));
 		record(G, 'showBids', c.playerID, { split: G.showBids[c.playerID] });
-		if (!actors(G).length) resolveOpening(G);
+		if (!actors(G).length) finishOpening(G);
 		passControl(c);
 	},
 };
 
 /** Moves whose arguments must stay out of the log other players receive. */
-const SECRET_MOVES = ['bid', 'commitShows'];
+const SECRET_MOVES = ['bid', 'commitShows', 'keepVision'];
 
 function toLongForm(name: string) {
 	return {
@@ -478,8 +769,8 @@ function toLongForm(name: string) {
 		client: false,
 		undoable: false,
 		redact: SECRET_MOVES.includes(name),
-		// Everyone bids at once, so later bids always arrive on an older state.
-		ignoreStaleStateID: SECRET_MOVES.includes(name),
+		// Everyone does these at once, so later ones always arrive on an older state.
+		ignoreStaleStateID: SECRET_MOVES.includes(name) || name === 'seatGuests',
 	};
 }
 
@@ -487,36 +778,58 @@ function toLongForm(name: string) {
 // Game
 // ---------------------------------------------------------------------------
 
-const DEALER_OPTION = 'dealer';
-
-export function createInitialState(random: Random, numPlayers = CONFIG.minPlayers, setupData?: Record<string, unknown>): ParkState {
-	const auctions = CONFIG.weeks / CONFIG.quarterLength - 1;
-	const rideSets = Math.ceil((CONFIG.lotsPerAuction[numPlayers] * auctions) / USED_RIDES.length);
+export function createInitialState(random: Random, numPlayers = CONFIG.minPlayers): ParkState {
 	const ids = Array.from({ length: numPlayers }, (_, i) => String(i));
 	const firstPlayer = ids[random.Die(numPlayers) - 1];
+	const bag = random.Shuffle(GUEST_TYPES.flatMap((t) => Array<GuestType>(CONFIG.bag[numPlayers][t]).fill(t)));
+	const visions = random.Shuffle(VISIONS.map((v) => v.name));
+	const town = bag.splice(-CONFIG.townSize);
 	const G: ParkState = {
-		stage: 'play',
+		stage: 'setup',
+		rules: CONFIG.rules,
 		players: Object.fromEntries(
 			ids.map((id): [string, PlayerState] => [
 				id,
-				// The first player counts as the latest arrival at week 0, which wins the tie.
-				{ id, cash: CONFIG.startingCash, week: 0, arrival: id === firstPlayer ? 1 : 0, lineOrder: null, rides: [], paths: [], lockedRows: CONFIG.lockedBackRows, held: [], carry: null, rating: 0, income: 0, showsWon: [] },
+				{
+					id,
+					cash: CONFIG.startingCash,
+					week: 0,
+					// Markers are stacked clockwise with the first player on top.
+					arrival: numPlayers - ((Number(id) - Number(firstPlayer) + numPlayers) % numPlayers),
+					lineOrder: null,
+					rides: [],
+					paths: [],
+					lockedRows: CONFIG.lockedBackRows,
+					line: tally(bag.splice(-CONFIG.startingLine)),
+					circles: [],
+					circleRating: 0,
+					jobs: [],
+					visionsDealt: visions.splice(0, CONFIG.visionsDealt),
+					vision: null,
+					held: [],
+					carry: null,
+					rating: 0,
+					showsWon: [],
+				},
 			]),
 		),
 		firstPlayer,
-		dealer: numPlayers <= CONFIG.dealerAlwaysAt || !!setupData?.[DEALER_OPTION],
+		dealer: numPlayers <= CONFIG.dealerUpTo,
 		quarter: 1,
 		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies + CONFIG.extraRideCopies[numPlayers]])),
 		lots: [],
-		// One full set after another, so repeats only turn up once every ride has been seen.
-		usedDeck: Array.from({ length: rideSets }, () => random.Shuffle(USED_RIDES.map((r) => r.name))).flat(),
+		usedDeck: random.Shuffle(USED_RIDES.flatMap((r) => Array<string>(CONFIG.usedRideCopies[numPlayers]).fill(r.name))),
 		dealerDeck: [],
 		auction: null,
 		auctionResults: [],
+		town,
+		bag,
+		previews: {},
+		wanderer: null,
 		shows: random.Shuffle(SHOWS.map((s) => s.name)).slice(0, CONFIG.showsRevealed),
 		showBids: {},
 		showResults: [],
-		counter: 1,
+		counter: numPlayers,
 		log: [],
 		record: [],
 		history: [],
@@ -533,7 +846,7 @@ export const AmusementParkGame: Game<ParkState> = {
 	disableUndo: true,
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
-	setup: ({ random, ctx }, setupData?: Record<string, unknown>) => createInitialState(random as unknown as Random, ctx.numPlayers, setupData),
+	setup: ({ random, ctx }) => createInitialState(random as unknown as Random, ctx.numPlayers),
 	moves: Object.fromEntries(Object.keys(MOVES).map((name) => [name, toLongForm(name)])) as Game<ParkState>['moves'],
 	turn: {
 		order: {
@@ -541,20 +854,26 @@ export const AmusementParkGame: Game<ParkState> = {
 			next: ({ ctx }) => ctx.playOrderPos,
 		},
 		// No stage-specific moves: checkMove decides what each seat can do.
-		stages: { auction: {}, opening: {} },
+		stages: { setup: {}, auction: {}, morning: {}, wander: {}, opening: {} },
+		// The game opens with everyone choosing a vision.
+		onBegin: ({ G, events }) => {
+			if (G.stage === 'setup') events.setActivePlayers({ value: Object.fromEntries(actors(G).map((s) => [s, 'setup'])) });
+		},
 	},
-	endIf: ({ G }): ParkGameOver | undefined => (G.stage === 'over' ? { winner: ranking(G)[0], ranking: ranking(G) } : undefined),
+	endIf: ({ G }): ParkGameOver | undefined => (G.stage === 'over' ? { winner: ranking(G)[0], winners: winners(G), ranking: ranking(G) } : undefined),
 };
 
 /** What one player (or a spectator, null) is allowed to receive. */
 export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState {
-	if (G.stage === 'over') return { ...G, usedDeck: [], dealerDeck: [], history: [] };
+	if (G.stage === 'over' || !isCurrentRules(G)) return { ...G, usedDeck: [], dealerDeck: [], history: [] };
 	const hideBids = (bids: Record<string, number>) => Object.fromEntries(Object.entries(bids).map(([s, b]) => [s, s === viewer ? b : HIDDEN]));
 	return {
 		...G,
-		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, { ...p, cash: p.id === viewer ? p.cash : null }])),
+		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined }])),
 		usedDeck: [],
 		dealerDeck: [],
+		bag: [],
+		bagLeft: G.bag.length,
 		auction: G.auction && { ...G.auction, bids: hideBids(G.auction.bids) },
 		showBids: Object.fromEntries(Object.entries(G.showBids).map(([s, split]) => [s, s === viewer ? split : {}])),
 		record: [],
@@ -567,18 +886,9 @@ export const gameDef = defineGame<ParkState>({
 	game: AmusementParkGame,
 	id: 'amusement-park',
 	displayName: 'Amusement Park',
-	description: 'Build the best-rated park before the Grand Opening. A playtest prototype for 2 to 4 players.',
+	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 or 3 players.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
-	setupOptions: [
-		{
-			type: 'boolean',
-			id: DEALER_OPTION,
-			label: 'Scrap Dealer with 3 or 4 players',
-			description: 'A rival bidder in every auction. Always on with 2 players.',
-			default: false,
-		},
-	],
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),
 	stripSecretInfo: stripSecrets,
 });

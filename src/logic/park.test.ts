@@ -1,18 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { RIDES, USED_RIDES } from '../data/gameConfig';
-import { checkCells, placedCells, blockWarnings, checkDemolish, emptySquares, fullParkRating, pathsNeeded, refreshPark, shapeCells } from './park';
-import type { Cell, PlayerState } from './types';
+import { USED_RIDES } from '../data/gameConfig';
+import { checkCells, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
+import { park } from './testUtils';
+import type { Cell } from './types';
 
 const col = (c: number, from: number, to: number): Cell[] => Array.from({ length: from - to + 1 }, (_, i) => [from - i, c]);
-function park(paths: Cell[], rides: [string, number, number, number?, boolean?][]): PlayerState {
-	const p: PlayerState = {
-		id: '0', cash: 0, week: 0, arrival: 0, lineOrder: null, paths, held: [], carry: null, rating: 0, income: 0, showsWon: [],
-		rides: rides.map(([ride, row, c, rotation = 0, built = true], i) => ({ uid: String(i), ride, cells: placedCells(ride, { row, col: c, rotation, flipped: false }), built, open: false, rating: 0, income: 0 })),
-	};
-	refreshPark(p);
-	return p;
-}
-
 describe('shapes', () => {
 	it('rotates and flips', () => {
 		expect(shapeCells(['XX', 'X.'], 1, false).sort()).toEqual([[0, 0], [0, 1], [1, 1]]);
@@ -47,7 +39,7 @@ describe('opening rides', () => {
 	});
 	it('gives nothing while under construction', () => {
 		const p = park([[9, 4]], [['Teacups', 8, 5, 0, false]]);
-		expect([p.rides[0].open, p.income, p.rating]).toEqual([false, 0, 0]);
+		expect([p.rides[0].open, p.rides[0].income, p.rating]).toEqual([false, 0, 0]);
 	});
 	it('Mini Golf needs no path', () => {
 		expect(park([], [['Mini Golf', 2, 0]]).rating).toBe(1);
@@ -72,41 +64,51 @@ describe('beside quirks', () => {
 		expect(park(paths, [['Antique Carousel', 8, 5], ['Gardens', 6, 5]]).rides[0].rating).toBe(6);
 		expect(park(paths, [['Antique Carousel', 8, 5], ['Ferris Wheel', 6, 5]]).rides[0].rating).toBe(5);
 	});
-	it('left-out quirks do nothing', () => {
-		expect(['Dark Ride', 'Looping Coaster'].every((r) => RIDES[r].quirkInactive)).toBe(true);
-	});
-});
-
-describe('filling the park', () => {
-	it('stalls are never Family neighbours, and closed ones still cover squares', () => {
-		const p = park(col(4, 9, 2), [['Haunted House', 7, 5], ['Snack Stand', 6, 5], ['Gift Shop', 9, 8]]);
-		expect(p.rides[0].rating).toBe(2);
-		expect(p.rides[2].open).toBe(false);
-		// 100 squares - 6 ride - 3 stall - the 3 path squares touching open pieces.
-		expect(emptySquares(p)).toBe(100 - 6 - 3 - 3);
-	});
-	it('counts paths only beside an open ride, and nothing unfinished', () => {
-		expect(emptySquares(park([[9, 4], [9, 3], [9, 2]], []))).toBe(100);
-		expect(emptySquares(park([[9, 4], [9, 3], [9, 2]], [['Teacups', 8, 5]]))).toBe(95);
-		expect(emptySquares(park([[9, 4]], [['Teacups', 8, 5, 0, false]]))).toBe(100);
-	});
-	it('scores the best tier reached', () => {
-		expect([0, 1, 5, 6, 10, 11].map(fullParkRating)).toEqual([8, 5, 5, 3, 3, 0]);
-	});
 	it('Observation Tower gains 1 in the back row', () => {
 		expect(park(col(4, 9, 0), [['Observation Tower', 0, 5]]).rating).toBe(5);
 		expect(park(col(4, 9, 0), [['Observation Tower', 1, 5]]).rating).toBe(4);
 	});
 });
 
-describe('blocking and demolishing', () => {
-	it('paths cut off from the gate count as empty, even beside an open ride', () => {
-		const rides: Parameters<typeof park>[1] = [['Teacups', 8, 5]];
-		const before = emptySquares(park([[9, 4]], rides));
-		// Touches the open Teacups but joins nothing.
-		expect(emptySquares(park([[9, 4], [7, 6]], rides))).toBe(before);
-		expect(emptySquares(park([[9, 4], [8, 4]], rides))).toBe(before - 1);
+describe('the land', () => {
+	it('keeps landmarks and the last gate square clear', () => {
+		const p = park([], []);
+		expect(checkCells(p, [[3, 1]])).toMatch(/pond/);
+		expect(checkCells(p, [[8, 8]], true)).toMatch(/tree/);
+		expect(checkCells(p, [[9, 3], [9, 4], [9, 5], [9, 6]])).toMatch(/gate/);
+		expect(checkCells(p, [[9, 3], [9, 4], [9, 5], [9, 6]], true)).toBe(true);
+		expect(checkCells(park([], [['Snack Stand', 9, 3]]), [[9, 4], [9, 5], [9, 6]])).toMatch(/gate/);
+		expect(checkCells(p, [[9, 3], [9, 4], [9, 5]])).toBe(true);
 	});
+	it('boosts the right rides once, only while open', () => {
+		// Log Flume along the bottom of the pond, reached by a path.
+		const path: Cell[] = [...col(5, 9, 5)];
+		expect(park(path, [['Log Flume', 5, 0]]).rating).toBe(3 + 1);
+		expect(park([], [['Log Flume', 5, 0]]).rating).toBe(0);
+		expect(park(path, [['Kiddie Coaster', 5, 1]]).rating).toBe(2);
+		expect(park([[9, 3], [9, 2]], [['Teacups', 9, 0]]).rides).toHaveLength(1);
+		expect(park(col(3, 9, 7), [['Teacups', 6, 1]]).rating).toBe(1 + 1);
+		expect(park(col(6, 9, 3), [['Swing Ride', 3, 7]]).rides[0].rating).toBe(2 + 1);
+	});
+	it('restrooms add $1 to preview income', () => {
+		const p = park(col(6, 9, 4), [['Arcade', 4, 7], ['Arcade', 8, 4]]);
+		expect(p.rides.map((r) => r.income)).toEqual([3, 2]);
+	});
+	it('stalls pay $1 for each open ride beside them, not for stalls or closed rides', () => {
+		const p = park(col(4, 9, 6), [['Snack Stand', 8, 5], ['Arcade', 6, 5], ['Teacups', 8, 6], ['Snack Stand', 9, 5]]);
+		expect(p.rides.map((r) => r.open)).toEqual([true, true, false, true]);
+		expect([p.rides[0].income, p.rides[3].income]).toEqual([1, 0]);
+	});
+	it('each circle pays once, and its rating counts in previews', () => {
+		const p = park(col(5, 9, 0), []);
+		expect(newCircles(p, [[0, 4], [0, 3]])).toEqual([{ cell: [0, 4], rating: 2 }]);
+		expect(previewPark(p, { ride: 'Snack Stand', cells: [[0, 4]] }).rating).toBe(2);
+		expect(previewPark(p, { cells: [[0, 4]] }).rating).toBe(0);
+		expect(newCircles({ circles: ['0,4'] }, [[0, 4]])).toEqual([]);
+	});
+});
+
+describe('blocking and demolishing', () => {
 	it('counts the new squares a path needs, around pieces', () => {
 		const cost = pathsNeeded(park([[9, 4]], [['Snack Stand', 8, 4]]));
 		expect([cost.get('9,4'), cost.get('9,5'), cost.get('8,3'), cost.get('7,4'), cost.get('8,4')]).toEqual([0, 1, 2, 4, undefined]);
@@ -122,7 +124,7 @@ describe('blocking and demolishing', () => {
 		const wall = (n: number) => Array.from({ length: n }, (_, i): [number, number] => [3, i]);
 		const p = park([], []);
 		p.rides.push({ uid: 'w', ride: 'Snack Stand', cells: wall(9), built: true, open: false, rating: 0, income: 0 });
-		expect(blockWarnings(p, { ride: 'Snack Stand', cells: [[3, 9]] })).toEqual(['It seals off 30 empty squares from the gate.']);
+		expect(blockWarnings(p, { ride: 'Snack Stand', cells: [[3, 9]] })).toEqual(['It seals off 27 empty squares from the gate.']);
 		const corner = park([], [['Snack Stand', 0, 1]]);
 		expect(blockWarnings(corner, { ride: 'Snack Stand', cells: [[1, 0]] })).toEqual([]);
 	});

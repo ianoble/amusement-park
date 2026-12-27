@@ -1,58 +1,172 @@
 /**
- * Every tunable number in the game. All values are untested starting guesses,
- * so balance changes should only ever need this file.
+ * Every tunable number in the game, matching the rulebook. Balance changes should
+ * only ever need this file.
  */
-/** Stalls are fillers: they don't count for shows or 'beside' quirks. */
+/** Stalls earn from the rides beside them. They have no seats and don't count for shows or 'beside' quirks. */
 export type RideType = 'Family' | 'Thrill' | 'Water' | 'Charm' | 'Stall';
 
+export type GuestType = Exclude<RideType, 'Stall'>;
+export const GUEST_TYPES: GuestType[] = ['Family', 'Thrill', 'Water', 'Charm'];
+/** Guests of each color. */
+export type Guests = Record<GuestType, number>;
+
 export const CONFIG = {
+	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
+	rules: 5,
+
 	startingCash: 12,
-	weeks: 48,
-	quarterLength: 12,
+	weeks: 52,
+	quarterLength: 13,
 
 	gridRows: 10,
 	gridCols: 10,
-	/** Rows at the back (top of the grid) that can't be built on until a player buys them, nearest first. */
+	/** Rows at the back (top of the grid) that can't be built on until a player clears them, nearest first. */
 	lockedBackRows: 2,
 	unlockRowCost: 6,
 	unlockRowWeeks: 1,
-	/** Columns of the front (bottom) row that count as the gate. */
+	/** Columns of the front (bottom) row that count as the gate. Rides and stalls can never cover them all. */
 	gateCols: [3, 4, 5, 6],
 
 	pathsPerAction: 4,
 	pathWeeks: 1,
 	/** Removes one stall, or as many path squares as one action lays. No refund. */
 	demolishWeeks: 1,
-	/** Per week; a player picks how many weeks to run, up to the quarter line. */
-	runParkCash: 2,
+	/** For each week skipped; a build always takes at least 1. */
+	overtimeCost: 2,
+	/** For each week rested, except in winter. */
+	restCash: 1,
 
-	/** End-of-game rating for a full park: the best line whose limit isn't exceeded. */
-	fullPark: [
-		{ maxEmpty: 0, rating: 8 },
-		{ maxEmpty: 5, rating: 5 },
-		{ maxEmpty: 10, rating: 3 },
-	],
+	townSize: 5,
+	startingLine: 3,
+	lineLimit: 8,
+	advertiseWeeks: 2,
+	/** Guests in the bag at the start, by player count. */
+	bag: {
+		2: { Family: 12, Thrill: 10, Water: 8, Charm: 10 },
+		3: { Family: 18, Thrill: 15, Water: 12, Charm: 15 },
+	} as Record<number, Guests>,
 
 	minPlayers: 2,
-	maxPlayers: 4,
+	maxPlayers: 3,
 	/** Added to every new ride's `copies`, by player count. */
-	extraRideCopies: { 2: 0, 3: 1, 4: 2 } as Record<number, number>,
-	/** By player count. Used rides repeat once all 12 have been dealt. */
-	lotsPerAuction: { 2: 4, 3: 6, 4: 8 } as Record<number, number>,
+	extraRideCopies: { 2: 0, 3: 1 } as Record<number, number>,
+	/** Copies of each used ride, by player count. */
+	usedRideCopies: { 2: 1, 3: 2 } as Record<number, number>,
+	lotsPerAuction: { 2: 4, 3: 6 } as Record<number, number>,
 
-	/** The Scrap Dealer always plays with this many players; with more, it's an option when creating the game. */
-	dealerAlwaysAt: 2,
-	/** Hot lots only matter to the Dealer, so there are none without it. */
+	/** The Scrap Dealer only bids in games this small. */
+	dealerUpTo: 2,
 	hotLots: 1,
-	/** The deck is doubled if an auction could need more cards than this. */
 	dealerCards: [0, 0, 1, 2, 3, 5],
 	/** Cards the Dealer flips for a hot lot; the highest counts. */
 	dealerCardsForHotLot: 2,
 
+	/** Money for each guest seated on another color in the morning, by player count. */
+	wrongColorCash: { 2: 1, 3: 2 } as Record<number, number>,
+	walkIns: { 2: 8, 3: 3 } as Record<number, number>,
+	walkInRating: 2,
+	wandererRating: 1,
+
 	showsRevealed: 3,
 	showRating: 3,
 	minShowBid: 1,
+
+	visionsDealt: 2,
+	visionRating: 4,
 };
+
+export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+
+// ---------------------------------------------------------------------------
+// The land (row 0 is the back)
+// ---------------------------------------------------------------------------
+
+export interface Landmark {
+	name: string;
+	cells: [number, number][];
+	/** Rides of this type beside it gain 1 rating. */
+	boosts?: GuestType;
+	/** Rides beside it earn this much more on a preview day. */
+	previewCash?: number;
+}
+
+export const LANDMARKS: Landmark[] = [
+	{ name: 'Pond', cells: [[3, 1], [3, 2], [4, 0], [4, 1], [4, 2]], boosts: 'Water' },
+	{ name: 'Rocks', cells: [[2, 7], [2, 8], [3, 8]], boosts: 'Thrill' },
+	{ name: 'Security', cells: [[8, 1]], boosts: 'Family' },
+	{ name: 'Restrooms', cells: [[6, 7], [6, 8]], previewCash: 1 },
+	{ name: 'Tree', cells: [[1, 3]] },
+	{ name: 'Tree', cells: [[8, 8]] },
+];
+export const LANDMARK_RATING = 1;
+
+export interface Circle {
+	cell: [number, number];
+	cash?: number;
+	guests?: number;
+	rating?: number;
+	/** Weeks off the build that covers it. */
+	skip?: number;
+}
+
+export const CIRCLES: Circle[] = [
+	{ cell: [2, 4], cash: 2 },
+	{ cell: [2, 0], guests: 1 },
+	{ cell: [5, 9], skip: 1 },
+	{ cell: [9, 9], cash: 2 },
+	{ cell: [1, 6], cash: 3 },
+	{ cell: [0, 1], cash: 5 },
+	{ cell: [0, 4], rating: 2 },
+	{ cell: [0, 8], guests: 2 },
+];
+
+// ---------------------------------------------------------------------------
+// Winter jobs
+// ---------------------------------------------------------------------------
+
+export type JobId = 'staff' | 'test' | 'decorate' | 'posters' | 'tickets';
+export interface Job {
+	id: JobId;
+	name: string;
+	weeks: number;
+	cost: number;
+	text: string;
+}
+
+export const JOBS: Job[] = [
+	{ id: 'staff', name: 'Hire staff', weeks: 3, cost: 4, text: 'Pick an open ride. Each guest on it scores 1 extra rating on opening morning' },
+	{ id: 'test', name: 'Test a ride', weeks: 3, cost: 3, text: 'Pick an open ride. It has 1 more seat for the Grand Opening' },
+	{ id: 'decorate', name: 'Decorate', weeks: 4, cost: 4, text: '2 rating at the start of the Grand Opening, after halving' },
+	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 2 guests of your choice from the town' },
+	{ id: 'tickets', name: 'Sell season tickets', weeks: 3, cost: 0, text: '$1 for each guest in your line' },
+];
+export const DECORATE_RATING = 2;
+export const POSTER_GUESTS = 2;
+export const TICKET_CASH = 1;
+
+// ---------------------------------------------------------------------------
+// Visions
+// ---------------------------------------------------------------------------
+
+export interface Vision {
+	name: string;
+	text: string;
+	/** Guests on rides of their own color. */
+	matching?: { type: GuestType; needed: number };
+	/** Used rides with any guest. */
+	usedRides?: number;
+	everyColor?: boolean;
+	allFull?: boolean;
+}
+
+export const VISIONS: Vision[] = [
+	{ name: 'Thrill Capital', text: '3 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 3 } },
+	{ name: 'Family Favorite', text: '6 Family guests on Family rides', matching: { type: 'Family', needed: 6 } },
+	{ name: 'Storybook Park', text: '3 Charm guests on Charm rides', matching: { type: 'Charm', needed: 3 } },
+	{ name: 'Second Chances', text: 'Any guests on 3 used rides', usedRides: 3 },
+	{ name: 'Something for Everyone', text: 'A guest on their own color, for all four colors', everyColor: true },
+	{ name: 'Full House', text: 'Every seat on your open rides taken in the morning', allFull: true },
+];
 
 export interface Show {
 	name: string;
@@ -76,6 +190,7 @@ export interface NewRide {
 	cost: number;
 	income: number;
 	rating: number;
+	seats: number;
 	/** Before the adjustment for player count (CONFIG.extraRideCopies). */
 	copies: number;
 }
@@ -89,6 +204,7 @@ export interface UsedRide {
 	minBid: number;
 	income: number;
 	rating: number;
+	seats: number;
 	quirk?: string;
 	/** Machine-readable quirks. */
 	beside?: { type?: RideType; ride?: string; rating: number };
@@ -96,42 +212,41 @@ export interface UsedRide {
 	countsAsPath?: boolean;
 	/** Extra rating with a square in the very back row. */
 	backRow?: number;
-	/** The quirk depends on something version 1 leaves out, so it does nothing yet. */
-	quirkInactive?: boolean;
 }
 
 export const NEW_RIDES: NewRide[] = [
-	{ name: 'Arcade', type: 'Family', size: [2, 2], weeks: 1, cost: 4, income: 2, rating: 0, copies: 3 },
-	{ name: 'Teacups', type: 'Family', size: [2, 2], weeks: 2, cost: 4, income: 2, rating: 1, copies: 3 },
-	{ name: 'Gardens', type: 'Charm', size: [2, 3], weeks: 2, cost: 3, income: 0, rating: 4, copies: 2 },
-	{ name: 'Go-Karts', type: 'Family', size: [3, 3], weeks: 3, cost: 5, income: 4, rating: 0, copies: 2 },
-	{ name: 'Ferris Wheel', type: 'Charm', size: [2, 3], weeks: 3, cost: 5, income: 2, rating: 3, copies: 2 },
-	{ name: 'Kiddie Coaster', type: 'Family', size: [2, 4], weeks: 3, cost: 6, income: 3, rating: 2, copies: 3 },
-	{ name: 'Drop Tower', type: 'Thrill', size: [2, 2], weeks: 3, cost: 7, income: 3, rating: 2, copies: 3 },
-	{ name: 'Lazy River', type: 'Water', size: [3, 4], weeks: 4, cost: 6, income: 3, rating: 2, copies: 2 },
-	{ name: 'Log Flume', type: 'Water', size: [2, 5], weeks: 4, cost: 7, income: 3, rating: 3, copies: 2 },
-	{ name: 'Steel Coaster', type: 'Thrill', size: [4, 5], weeks: 6, cost: 10, income: 5, rating: 4, copies: 2 },
+	{ name: 'Arcade', type: 'Family', size: [2, 2], weeks: 1, cost: 4, income: 2, rating: 0, seats: 1, copies: 3 },
+	{ name: 'Teacups', type: 'Family', size: [2, 2], weeks: 2, cost: 4, income: 2, rating: 1, seats: 1, copies: 3 },
+	{ name: 'Gardens', type: 'Charm', size: [2, 3], weeks: 2, cost: 3, income: 0, rating: 4, seats: 1, copies: 2 },
+	{ name: 'Go-Karts', type: 'Family', size: [3, 3], weeks: 3, cost: 5, income: 4, rating: 0, seats: 2, copies: 2 },
+	{ name: 'Ferris Wheel', type: 'Charm', size: [2, 3], weeks: 3, cost: 5, income: 2, rating: 3, seats: 1, copies: 2 },
+	{ name: 'Kiddie Coaster', type: 'Family', size: [2, 4], weeks: 3, cost: 6, income: 3, rating: 2, seats: 2, copies: 3 },
+	{ name: 'Drop Tower', type: 'Thrill', size: [2, 2], weeks: 3, cost: 7, income: 3, rating: 2, seats: 1, copies: 3 },
+	{ name: 'Lazy River', type: 'Water', size: [3, 4], weeks: 4, cost: 6, income: 3, rating: 2, seats: 2, copies: 2 },
+	{ name: 'Log Flume', type: 'Water', size: [2, 5], weeks: 4, cost: 7, income: 3, rating: 3, seats: 2, copies: 2 },
+	{ name: 'Steel Coaster', type: 'Thrill', size: [4, 5], weeks: 6, cost: 10, income: 5, rating: 4, seats: 3, copies: 2 },
 ];
 
 export const USED_RIDES: UsedRide[] = [
-	{ name: 'Bumper Cars', type: 'Family', shape: ['XXX', 'XX.', 'X..'], weeks: 1, minBid: 2, income: 3, rating: 0 },
-	{ name: 'Haunted House', type: 'Thrill', shape: ['.X.', 'XXX', 'X.X'], weeks: 1, minBid: 2, income: 2, rating: 2, quirk: '-1 rating beside Family rides', beside: { type: 'Family', rating: -1 } },
-	{ name: 'Pirate Ship', type: 'Thrill', shape: ['X.X', 'XXX'], weeks: 1, minBid: 2, income: 2, rating: 2, quirk: '+1 rating beside Water rides', beside: { type: 'Water', rating: 1 } },
-	{ name: 'Mini Golf', type: 'Family', shape: ['XX..', '.XX.', '..XX', '..XX'], weeks: 1, minBid: 2, income: 2, rating: 1, quirk: 'Needs no path', noPath: true },
-	{ name: 'Swing Ride', type: 'Thrill', shape: ['.X.', 'XXX', '.X.'], weeks: 1, minBid: 2, income: 1, rating: 2 },
-	{ name: 'Antique Carousel', type: 'Charm', shape: ['XX', 'XX'], weeks: 1, minBid: 3, income: 1, rating: 5, quirk: '+1 rating beside Gardens', beside: { ride: 'Gardens', rating: 1 } },
-	{ name: 'Dark Ride', type: 'Family', shape: ['XXXX', 'X...', 'XXXX'], weeks: 2, minBid: 3, income: 3, rating: 2, quirk: 'Ignores weather events', quirkInactive: true },
-	{ name: 'Monorail', type: 'Charm', shape: ['XXXXXXXX'], weeks: 2, minBid: 4, income: 1, rating: 5, quirk: 'Counts as path', countsAsPath: true },
-	{ name: 'Observation Tower', type: 'Charm', shape: ['X'], weeks: 2, minBid: 4, income: 1, rating: 4, quirk: '+1 rating in the back row', backRow: 1 },
-	{ name: 'Wave Pool', type: 'Water', shape: ['.XX.', 'XXXX', 'XXXX', 'XXXX'], weeks: 3, minBid: 4, income: 3, rating: 3 },
-	{ name: 'Looping Coaster', type: 'Thrill', shape: ['XXXXX', 'X...X', 'X...X', 'XX.XX'], weeks: 2, minBid: 5, income: 4, rating: 3, quirk: 'Fails inspection unless maintained', quirkInactive: true },
-	{ name: 'Wooden Coaster', type: 'Thrill', shape: ['XXXXXX', 'XXXXXX', 'XX....', 'XX....', 'XX....'], weeks: 3, minBid: 5, income: 2, rating: 6 },
+	{ name: 'Bumper Cars', type: 'Family', shape: ['XXX', 'XX.', 'X..'], weeks: 1, minBid: 2, income: 3, rating: 0, seats: 2 },
+	{ name: 'Haunted House', type: 'Thrill', shape: ['.X.', 'XXX', 'X.X'], weeks: 1, minBid: 2, income: 2, rating: 2, seats: 1, quirk: '-1 rating beside Family rides', beside: { type: 'Family', rating: -1 } },
+	{ name: 'Pirate Ship', type: 'Thrill', shape: ['X.X', 'XXX'], weeks: 1, minBid: 2, income: 2, rating: 2, seats: 1, quirk: '+1 rating beside Water rides', beside: { type: 'Water', rating: 1 } },
+	{ name: 'Mini Golf', type: 'Family', shape: ['XX..', '.XX.', '..XX', '..XX'], weeks: 1, minBid: 2, income: 2, rating: 1, seats: 1, quirk: 'Needs no path', noPath: true },
+	{ name: 'Swing Ride', type: 'Thrill', shape: ['.X.', 'XXX', '.X.'], weeks: 1, minBid: 2, income: 1, rating: 2, seats: 1 },
+	{ name: 'Antique Carousel', type: 'Charm', shape: ['XX', 'XX'], weeks: 1, minBid: 3, income: 1, rating: 5, seats: 1, quirk: '+1 rating beside Gardens', beside: { ride: 'Gardens', rating: 1 } },
+	{ name: 'Dark Ride', type: 'Family', shape: ['XXXX', 'X...', 'XXXX'], weeks: 2, minBid: 3, income: 3, rating: 2, seats: 2 },
+	{ name: 'Monorail', type: 'Charm', shape: ['XXXXXXXX'], weeks: 2, minBid: 4, income: 1, rating: 5, seats: 1, quirk: 'Counts as path', countsAsPath: true },
+	{ name: 'Observation Tower', type: 'Charm', shape: ['X'], weeks: 2, minBid: 4, income: 1, rating: 4, seats: 1, quirk: '+1 rating in the back row', backRow: 1 },
+	{ name: 'Wave Pool', type: 'Water', shape: ['.XX.', 'XXXX', 'XXXX', 'XXXX'], weeks: 3, minBid: 4, income: 3, rating: 3, seats: 2 },
+	{ name: 'Looping Coaster', type: 'Thrill', shape: ['XXXXX', 'X...X', 'X...X', 'XX.XX'], weeks: 2, minBid: 5, income: 4, rating: 3, seats: 2 },
+	{ name: 'Wooden Coaster', type: 'Thrill', shape: ['XXXXXX', 'XXXXXX', 'XX....', 'XX....', 'XX....'], weeks: 3, minBid: 5, income: 2, rating: 6, seats: 3 },
 ];
 
-/** Gap fillers that never sell out. */
+/** Pay $1 for each open ride beside them, and never sell out. */
+export const STALL_CASH = 1;
 export const STALLS: Omit<NewRide, 'type' | 'copies'>[] = [
-	{ name: 'Snack Stand', size: [1, 1], weeks: 1, cost: 2, income: 1, rating: 0 },
-	{ name: 'Gift Shop', size: [1, 2], weeks: 1, cost: 3, income: 1, rating: 0 },
+	{ name: 'Snack Stand', size: [1, 1], weeks: 1, cost: 2, income: 0, rating: 0, seats: 0 },
+	{ name: 'Gift Shop', size: [1, 2], weeks: 1, cost: 3, income: 0, rating: 0, seats: 0 },
 ];
 
 export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; minBid: number };
@@ -140,7 +255,7 @@ export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; 
 export const RIDES: Record<string, RideDef> = Object.fromEntries([
 	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const }))].map((r) => [
 		r.name,
-		{ name: r.name, type: r.type, shape: Array(r.size[0]).fill('X'.repeat(r.size[1])), weeks: r.weeks, cost: r.cost, minBid: 0, income: r.income, rating: r.rating, used: false },
+		{ name: r.name, type: r.type, shape: Array(r.size[0]).fill('X'.repeat(r.size[1])), weeks: r.weeks, cost: r.cost, minBid: 0, income: r.income, rating: r.rating, seats: r.seats, used: false },
 	]),
 	...USED_RIDES.map((r) => [r.name, { ...r, cost: 0, used: true }]),
 ]);

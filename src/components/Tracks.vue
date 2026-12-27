@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CONFIG } from '../data/gameConfig';
+import { CONFIG, SEASONS } from '../data/gameConfig';
 import type { ParkState } from '../logic/types';
 
 /** The shared calendar and rating track. */
@@ -32,7 +32,7 @@ const maxRating = computed(() => Math.max(30, ...players.value.map((p) => Math.c
 			</div>
 			<div class="mt-1 flex gap-2 text-[11px] text-slate-500">
 				<span class="w-20 shrink-0 sm:w-28" />
-				<div class="grid flex-1 text-right" :style="{ gridTemplateColumns: `repeat(${quarters}, 1fr)` }"><span v-for="q in quarters" :key="q">{{ q * CONFIG.quarterLength }}</span></div>
+				<div class="grid flex-1 text-right" :style="{ gridTemplateColumns: `repeat(${quarters}, 1fr)` }"><span v-for="q in quarters" :key="q">{{ SEASONS[q - 1] }} {{ q * CONFIG.quarterLength }}</span></div>
 				<span class="w-16 shrink-0" />
 			</div>
 		</div>
