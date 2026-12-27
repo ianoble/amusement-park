@@ -1,0 +1,317 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
+import { loadSession, useGame, useTurnNotifications } from '@engine/client';
+import { CONFIG, NEW_RIDES, RIDES } from '../data/gameConfig';
+import { actors, checkMove, gameDef, quarterLine, showDef } from '../logic/game';
+import { openRides, placedCells, previewPark, shapeCells } from '../logic/park';
+import type { Cell, ParkState, Placement, PlayerColor } from '../logic/types';
+import { useMatchPlayers } from '../composables/useMatchPlayers';
+import { useBotPlayers } from '../composables/useBotPlayers';
+import { PLAYER_HEX, TYPE_HEX } from '../components/theme';
+import ParkGrid from '../components/ParkGrid.vue';
+import RideShape from '../components/RideShape.vue';
+import RideStats from '../components/RideStats.vue';
+import Tracks from '../components/Tracks.vue';
+import AuctionPanel from '../components/AuctionPanel.vue';
+import AuctionResults from '../components/AuctionResults.vue';
+import OpeningPanel from '../components/OpeningPanel.vue';
+import GameOverPanel from '../components/GameOverPanel.vue';
+import ParkLog from '../components/ParkLog.vue';
+
+const props = defineProps<{ matchID: string; playerID: string }>();
+const { isConnected, reconnecting, connect, disconnect, state, move } = useGame<ParkState>();
+const { nameOf, seats } = useMatchPlayers(toRef(props, 'matchID'));
+useBotPlayers(toRef(props, 'matchID'), toRef(props, 'playerID'));
+const { requestPermission, permission, supported } = useTurnNotifications({ displayName: gameDef.displayName, body: "It's your turn in Amusement Park." });
+
+const loaded = computed(() => !!state.value?.players && props.playerID in state.value.players);
+const G = computed(() => state.value as ParkState);
+/** Undefined until the first sync (the template only renders once loaded). */
+const me = computed(() => G.value.players?.[props.playerID]);
+const opponent = computed(() => Object.values(G.value.players).find((p) => p.id !== props.playerID)!);
+const acting = computed(() => (loaded.value ? actors(G.value) : []));
+const myMove = computed(() => acting.value.includes(props.playerID));
+const myTurn = computed(() => myMove.value && G.value.stage === 'play');
+
+const SEAT_COLORS: PlayerColor[] = ['red', 'blue'];
+const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? SEAT_COLORS[Number(seat)]];
+
+const status = computed(() => {
+	if (!isConnected.value) return reconnecting.value ? 'Rejoining the game…' : 'Connecting to the game server…';
+	if (!loaded.value) return 'Loading the game…';
+	switch (G.value.stage) {
+		case 'over':
+			return 'The game is over.';
+		case 'opening':
+			return myMove.value ? 'Grand Opening: bid on the shows.' : `Waiting for ${nameOf(opponent.value.id)}'s show bids.`;
+		case 'auction':
+			if (!myMove.value) return `Auction: waiting for ${nameOf(opponent.value.id)}.`;
+			return G.value.auction?.lot == null ? 'Auction: nominate a lot.' : 'Auction: make your bid.';
+		default:
+			return myMove.value ? 'Your turn.' : `${nameOf(acting.value[0])}'s turn.`;
+	}
+});
+
+// ---------------------------------------------------------------------------
+// Placing pieces
+// ---------------------------------------------------------------------------
+
+type Mode = { kind: 'ride'; ride: string; held: boolean } | { kind: 'path' };
+const mode = ref<Mode | null>(null);
+const rotation = ref(0);
+const flipped = ref(false);
+/** Square under the pointer, and the one clicked (which pins the piece until confirmed). */
+const hovered = ref<Cell | null>(null);
+const pinned = ref<Cell | null>(null);
+const pathCells = ref<Cell[]>([]);
+
+function start(next: Mode) {
+	mode.value = next;
+	rotation.value = 0;
+	flipped.value = false;
+	hovered.value = pinned.value = null;
+	pathCells.value = [];
+}
+const cancel = () => (mode.value = null);
+// A finished move, or losing the turn, ends whatever was being placed.
+watch([myTurn, () => me.value?.week, () => me.value?.paths.length], cancel);
+
+const placement = computed<Placement | null>(() => {
+	const at = pinned.value ?? hovered.value;
+	if (mode.value?.kind !== 'ride' || !at) return null;
+	const cells = shapeCells(RIDES[mode.value.ride].shape, rotation.value, flipped.value);
+	const h = Math.max(...cells.map(([r]) => r)) + 1;
+	const w = Math.max(...cells.map(([, c]) => c)) + 1;
+	// Keep the whole piece on the grid.
+	return { row: Math.min(at[0], CONFIG.gridRows - h), col: Math.min(at[1], CONFIG.gridCols - w), rotation: rotation.value, flipped: flipped.value };
+});
+
+const pending = computed<{ name: string; args: unknown[]; cells: Cell[] } | null>(() => {
+	if (mode.value?.kind === 'path') return { name: 'layPaths', args: [pathCells.value], cells: pathCells.value };
+	if (mode.value?.kind === 'ride' && placement.value) {
+		return { name: mode.value.held ? 'install' : 'build', args: [mode.value.ride, placement.value], cells: placedCells(mode.value.ride, placement.value) };
+	}
+	return null;
+});
+const verdict = computed(() => (pending.value ? checkMove(G.value, props.playerID, pending.value.name, pending.value.args) : 'Choose where it goes'));
+const canConfirm = computed(() => verdict.value === true && (mode.value?.kind === 'path' || !!pinned.value));
+
+function signed(n: number, unit: (n: string) => string) {
+	return n ? unit(`${n > 0 ? '+' : '−'}${Math.abs(n)}`) : null;
+}
+/** What confirming would do, in words. */
+const outcome = computed(() => {
+	if (verdict.value !== true || !pending.value || !mode.value) return null;
+	const ride = mode.value.kind === 'ride' ? mode.value.ride : undefined;
+	const after = previewPark(me.value, { ride, cells: pending.value.cells });
+	const gains = [signed(after.rating - me.value.rating, (n) => `${n} rating`), signed(after.income - me.value.income, (n) => `${n} income`)].filter(Boolean).join(', ');
+	if (!ride) return gains ? `Opens rides: ${gains}.` : null;
+	const over = me.value.week + RIDES[ride].weeks - quarterLine(G.value);
+	const when = over <= 0 ? '' : G.value.quarter * CONFIG.quarterLength >= CONFIG.weeks ? ' It would not finish before the Grand Opening, so it would score nothing.' : ` It would finish next quarter (${over} wk carried over).`;
+	return (after.rides[after.rides.length - 1].open ? `Open: ${gains || 'no change'}.` : 'Closed until a path connects it to the gate.') + when;
+});
+
+function pick(r: number, c: number) {
+	if (mode.value?.kind === 'ride') pinned.value = [r, c];
+	else if (mode.value?.kind === 'path') {
+		const i = pathCells.value.findIndex(([pr, pc]) => pr === r && pc === c);
+		if (i >= 0) pathCells.value.splice(i, 1);
+		else if (pathCells.value.length < CONFIG.pathsPerAction && checkMove(G.value, props.playerID, 'layPaths', [[[r, c]]]) === true) pathCells.value.push([r, c]);
+	}
+}
+function confirm() {
+	if (canConfirm.value && pending.value) move(pending.value.name, ...pending.value.args);
+}
+function onKey(e: KeyboardEvent) {
+	if (!mode.value || (e.target as HTMLElement).tagName === 'INPUT') return;
+	if (e.key === 'Escape') cancel();
+	else if (mode.value.kind === 'ride' && e.key.toLowerCase() === 'r') rotation.value = (rotation.value + 1) % 4;
+	else if (mode.value.kind === 'ride' && e.key.toLowerCase() === 'f') flipped.value = !flipped.value;
+}
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+const resultsDismissed = ref(0);
+const showLastAuction = computed(() => G.value.stage !== 'auction' && G.value.auctionResults.length > 0 && resultsDismissed.value !== G.value.quarter);
+const resultsClosed = ref(false);
+
+function downloadLog() {
+	const data = { game: gameDef.id, match: props.matchID, players: Object.fromEntries(Object.keys(G.value.players).map((s) => [s, nameOf(s)])), events: G.value.record };
+	const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = `amusement-park-${props.matchID}.json`;
+	a.click();
+	URL.revokeObjectURL(url);
+}
+
+onMounted(() => {
+	const session = loadSession(gameDef.id, props.matchID);
+	connect(gameDef.id, props.matchID, props.playerID, session?.playerID === props.playerID ? session.credentials : undefined);
+	window.addEventListener('keydown', onKey);
+});
+onUnmounted(() => {
+	disconnect();
+	window.removeEventListener('keydown', onKey);
+});
+</script>
+
+<template>
+	<div class="min-h-screen bg-slate-950 text-slate-100">
+		<header class="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3">
+			<h1 class="text-lg font-bold">{{ gameDef.displayName }}</h1>
+			<span v-if="loaded" class="text-sm text-slate-400">Quarter {{ G.quarter }} of {{ CONFIG.weeks / CONFIG.quarterLength }}</span>
+			<p class="flex-1 text-sm" :class="myMove ? 'font-semibold text-emerald-300' : 'text-slate-300'" role="status">{{ status }}</p>
+			<button v-if="supported && permission !== 'granted' && loaded" type="button" class="btn-quiet" @click="requestPermission">Notify me on my turn</button>
+			<router-link to="/" class="text-sm text-slate-400 hover:text-slate-200">Lobby</router-link>
+		</header>
+
+		<div v-if="!loaded" class="flex min-h-[60vh] items-center justify-center text-slate-400">{{ status }}</div>
+
+		<main v-else class="mx-auto max-w-7xl space-y-4 p-4">
+			<Tracks :G="G" :name-of="nameOf" :color-of="colorOf" :acting="acting" />
+
+			<AuctionPanel v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<OpeningPanel v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<section v-if="(G.stage === 'auction' && G.auctionResults.length) || (showLastAuction && G.stage !== 'over')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+				<div class="flex items-center justify-between">
+					<h2 class="text-sm font-semibold text-slate-300">{{ G.stage === 'auction' ? 'Results so far' : 'Last auction' }}</h2>
+					<button v-if="G.stage !== 'auction'" type="button" class="btn-quiet" @click="resultsDismissed = G.quarter">Hide</button>
+				</div>
+				<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
+			</section>
+
+			<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+					<div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+						<h2 class="font-bold" :style="{ color: colorOf(playerID) }">Your park</h2>
+						<span class="text-sm">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
+						<span class="text-sm">Income <strong>${{ me.income }}</strong> a quarter</span>
+						<span class="text-sm">Rating <strong class="text-amber-300">{{ me.rating }}</strong></span>
+					</div>
+
+					<div v-if="mode" class="sticky top-2 z-10 mb-2 flex min-h-12 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
+						<template v-if="mode.kind === 'ride'">
+							<strong class="text-sm">{{ mode.ride }}</strong>
+							<button type="button" class="btn-quiet" @click="rotation = (rotation + 1) % 4">Rotate (R)</button>
+							<button type="button" class="btn-quiet" @click="flipped = !flipped">Flip (F)</button>
+						</template>
+						<strong v-else class="text-sm">Paths: {{ pathCells.length }} of {{ CONFIG.pathsPerAction }}</strong>
+						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' ? 'Lay paths' : mode.held ? 'Install' : `Build for $${RIDES[mode.ride].cost}` }}</button>
+						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
+						<p class="w-full text-sm" :class="pending && verdict !== true && (mode.kind === 'ride' || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
+							{{ outcome ?? (mode.kind === 'path' ? `Click up to ${CONFIG.pathsPerAction} squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
+						</p>
+					</div>
+
+					<ParkGrid
+						class="mx-auto max-w-[min(100%,68vh)]"
+						label="Your park"
+						:player="me"
+						:interactive="!!mode"
+						:ghost="pending?.cells"
+						:ghost-ok="verdict === true"
+						:ghost-color="mode?.kind === 'ride' ? TYPE_HEX[RIDES[mode.ride].type] : '#d6c39a'"
+						@hover="(r, c) => (hovered = [r, c])"
+						@pick="pick"
+					/>
+				</section>
+
+				<aside class="space-y-4">
+					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3" :class="myTurn ? 'border-emerald-600/70' : 'border-slate-800'">
+						<h2 class="text-sm font-semibold text-slate-300">{{ myTurn ? 'Take an action' : 'New rides' }}</h2>
+						<div v-if="myTurn" class="grid grid-cols-2 gap-2">
+							<button type="button" class="btn-quiet text-left" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" @click="start({ kind: 'path' })">
+								<strong class="block">Lay paths</strong><span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk, up to {{ CONFIG.pathsPerAction }} squares</span>
+							</button>
+							<button type="button" class="btn-quiet text-left" @click="move('runPark')">
+								<strong class="block">Run the park</strong><span class="text-xs text-slate-400">{{ CONFIG.runParkWeeks }} wk, gain ${{ CONFIG.runParkCash }}</span>
+							</button>
+						</div>
+						<div v-if="me.held.length">
+							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to install</h3>
+							<button v-for="r in me.held" :key="r" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn" @click="start({ kind: 'ride', ride: r, held: true })">
+								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
+							</button>
+						</div>
+						<div>
+							<button
+								v-for="r in NEW_RIDES"
+								:key="r.name"
+								type="button"
+								class="ride-row"
+								:class="mode?.kind === 'ride' && mode.ride === r.name && 'ring-2 ring-amber-300'"
+								:disabled="!myTurn || !G.supply[r.name] || r.cost > (me.cash ?? 0)"
+								@click="start({ kind: 'ride', ride: r.name, held: false })"
+							>
+								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r.name" :cell="6" /></span>
+								<RideStats :ride="r.name" class="flex-1" />
+								<span class="text-right"><strong class="block text-emerald-300">${{ r.cost }}</strong><span class="text-xs text-slate-400">{{ G.supply[r.name] ? `${G.supply[r.name]} left` : 'Sold out' }}</span></span>
+							</button>
+						</div>
+					</section>
+
+					<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<h2 class="mb-1 text-sm font-semibold text-slate-300">Grand Opening shows</h2>
+						<ul class="space-y-1 text-sm">
+							<li v-for="s in G.shows" :key="s" class="flex items-baseline justify-between gap-2">
+								<span>{{ s }} <span class="text-xs text-slate-400">{{ showDef(s).needed }} open {{ showDef(s).type }}</span></span>
+								<span class="text-xs tabular-nums text-slate-300">You {{ openRides(me, showDef(s).type) }} · Them {{ openRides(opponent, showDef(s).type) }}</span>
+							</li>
+						</ul>
+					</section>
+
+					<section v-if="G.stage === 'play' && G.lots.length" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<h2 class="mb-1 text-sm font-semibold text-slate-300">Next auction, week {{ quarterLine(G) }}</h2>
+						<ul class="space-y-2 text-sm">
+							<li v-for="l in G.lots" :key="l.ride" class="flex items-center gap-3">
+								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="l.ride" :cell="6" /></span>
+								<RideStats :ride="l.ride" class="flex-1" />
+								<span class="text-right text-xs text-slate-400">min ${{ RIDES[l.ride].minBid }}<span v-if="l.hot" class="block font-semibold text-orange-400">Hot</span></span>
+							</li>
+						</ul>
+					</section>
+
+					<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
+							<h2 class="font-bold" :style="{ color: colorOf(opponent.id) }">{{ nameOf(opponent.id) }}</h2>
+							<span class="text-sm">Income ${{ opponent.income }}</span>
+							<span class="text-sm">Rating {{ opponent.rating }}</span>
+							<span v-if="opponent.cash != null" class="text-sm">Cash ${{ opponent.cash }}</span>
+						</div>
+						<p v-if="opponent.held.length" class="mb-2 text-xs text-slate-400">Waiting to install: {{ opponent.held.join(', ') }}</p>
+						<ParkGrid :label="`${nameOf(opponent.id)}'s park`" :player="opponent" />
+					</section>
+
+					<ParkLog :lines="G.log" :name-of="nameOf" :color-of="colorOf" />
+					<button v-if="G.stage === 'over'" type="button" class="btn" @click="downloadLog">Download playtest log</button>
+				</aside>
+			</div>
+
+			<GameOverPanel v-if="G.stage === 'over' && !resultsClosed" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @download="downloadLog" @close="resultsClosed = true" />
+		</main>
+	</div>
+</template>
+
+<style scoped>
+.ride-row {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: 0.6rem;
+	border-radius: 0.5rem;
+	padding: 0.35rem 0.4rem;
+	text-align: left;
+	font-size: 0.875rem;
+	cursor: pointer;
+}
+.ride-row:hover:not(:disabled) {
+	background: #1e293b;
+}
+.ride-row:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+</style>

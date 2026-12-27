@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+.drag-overlay {
+  display: none !important;
+}
+
+@layer components {
+  .btn {
+    @apply cursor-pointer rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-semibold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-quiet {
+    @apply cursor-pointer rounded-lg border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+}
