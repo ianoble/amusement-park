@@ -1,3 +1,4 @@
+import type { GuestType } from '../data/gameConfig';
 import { describe, expect, it } from 'vitest';
 import { countGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, suggestSeating, tally } from './guests';
 import { park } from './testUtils';
@@ -46,7 +47,7 @@ describe('opening morning', () => {
 		const s = suggestSeating(me, 2);
 		expect(countGuests(tally(Object.values(s).flat()))).toBe(3);
 		expect(s[flume.uid].filter((t) => t === 'Water')).toHaveLength(1);
-		expect(meetsVision(me, 'Full House', s)).toBe(true);
+		expect(meetsVision(me, 'Full House', s)).toBe(false); // Full, but too few seats.
 	});
 });
 
@@ -58,5 +59,15 @@ describe('visions', () => {
 		expect(meetsVision(p, 'Second Chances', { [uid['Swing Ride']]: ['Water'], [uid['Mini Golf']]: ['Charm'] })).toBe(false);
 		expect(meetsVision(p, 'Full House', { [uid['Drop Tower']]: ['Thrill'] })).toBe(false);
 		expect(meetsVision(park([], []), 'Full House', {})).toBe(false);
+	});
+	it('need the numbers in the rulebook', () => {
+		const names = ['Steel Coaster', 'Wooden Coaster', 'Bumper Cars', 'Drop Tower', 'Swing Ride', 'Mini Golf', 'Pirate Ship'];
+		const big = { ...p, rides: names.map((ride, i) => ({ uid: String(i), ride, cells: [], built: true, open: true, rating: 0, income: 0 })) };
+		const fill = (n: number[], t: GuestType) => Object.fromEntries(n.map((k, i) => [String(i), Array<GuestType>(k).fill(t)]));
+		expect([meetsVision(big, 'Thrill Capital', fill([3, 1], 'Thrill')), meetsVision(big, 'Thrill Capital', fill([3, 2], 'Thrill'))]).toEqual([false, true]);
+		expect([meetsVision(big, 'Second Chances', fill([1, 1, 1, 1, 1], 'Charm')), meetsVision(big, 'Second Chances', fill([0, 1, 1, 0, 1, 1], 'Charm'))]).toEqual([false, true]);
+		expect([meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 0], 'Water')), meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 1], 'Water'))]).toEqual([false, true]);
+		const small = { ...big, rides: big.rides.slice(0, 3) };
+		expect([meetsVision(small, 'Full House', fill([3, 3, 2], 'Water')), meetsVision({ ...small, extraSeat: '0' }, 'Full House', fill([4, 3, 2], 'Water'))]).toEqual([false, true]);
 	});
 });

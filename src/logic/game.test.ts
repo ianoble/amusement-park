@@ -9,6 +9,7 @@ import { newGame } from './testUtils';
 import { HIDDEN, type ParkState } from './types';
 
 const at = (row: number, col: number, rotation = 0) => ({ row, col, rotation, flipped: false });
+const mk = (uid: string, ride: string, row: number, col: number, rotation = 0) => ({ uid, ride, cells: placedCells(ride, at(row, col, rotation)), built: true, open: false, rating: 0, income: 0 });
 
 describe('setup', () => {
 	it('matches the rulebook for 2 players', () => {
@@ -147,19 +148,19 @@ describe('actions', () => {
 		const b = g.other(a);
 		g.tweak((G) => {
 			G.town = ['Charm', 'Charm', 'Family', 'Family', 'Family'];
-			G.players[a].line = { ...noGuests(), Family: 7 };
+			G.players[a].line = { ...noGuests(), Family: 9 };
 		});
 		expect(g.act(a, 'advertise', 'Water')).toBe(false);
 		const bag = g.G().bag.length;
 		g.must(a, 'advertise', 'Charm');
-		expect([g.p(a).week, countGuests(g.p(a).line), g.G().town.length, g.G().bag.length]).toEqual([2, 9, 5, bag - 2]);
-		// Nobody else moves until the line is back to 8.
+		expect([g.p(a).week, countGuests(g.p(a).line), g.G().town.length, g.G().bag.length]).toEqual([2, 11, 5, bag - 2]);
+		// Nobody else moves until the line is back to 10.
 		expect(actors(g.G())).toEqual([a]);
 		expect(g.act(a, 'rest')).toBe(false);
 		expect(g.act(a, 'returnGuests', [])).toBe(false);
 		expect(g.act(a, 'returnGuests', ['Family', 'Family'])).toBe(false);
 		g.must(a, 'returnGuests', ['Family']);
-		expect([countGuests(g.p(a).line), g.G().bag.length, g.cur()]).toEqual([8, bag - 1, b]);
+		expect([countGuests(g.p(a).line), g.G().bag.length, g.cur()]).toEqual([10, bag - 1, b]);
 	});
 	it("advertising can't pass the line or happen in winter", () => {
 		const g = newGame();
@@ -178,7 +179,7 @@ describe('actions', () => {
 		const a = g.cur();
 		g.tweak((G) => {
 			Object.assign(G.players[g.other(a)], { week: 13, lineOrder: 1 });
-			Object.assign(G.players[a], { week: 11, line: { ...noGuests(), Family: 8 } });
+			Object.assign(G.players[a], { week: 11, line: { ...noGuests(), Family: 10 } });
 		});
 		g.must(a, 'advertise', g.G().town[0]);
 		expect([g.G().stage, g.p(a).week]).toEqual(['play', 13]);
@@ -324,6 +325,30 @@ describe('auction', () => {
 		g.must(g.late, 'install', 'Wave Pool', at(5, 2));
 		expect([g.p(g.late).week, g.p(g.late).held, g.p(g.late).cash]).toEqual([16, [], cash]);
 	});
+	it('a won ride can replace one ride it overlaps', () => {
+		const g = auctionGame({ dealer: [0, 0, 0, 0, 0, 0] });
+		g.finishAuction();
+		const a = g.cur();
+		g.tweak((G) => {
+			const p = G.players[a];
+			p.paths = [[9, 4], [8, 4], [7, 4], [6, 4], [5, 4]];
+			p.rides = [mk('a', 'Go-Karts', 7, 5), mk('b', 'Arcade', 5, 5), mk('s', 'Snack Stand', 9, 3)];
+			p.held = ['Antique Carousel', 'Looping Coaster', 'Swing Ride'];
+			p.circles = ['9,9'];
+			p.jobs = ['staff'];
+			p.staffed = 'b';
+		});
+		const no = (ride: string, row: number, col: number) => checkMove(g.G(), a, 'install', [ride, at(row, col)]);
+		expect(no('Antique Carousel', 6, 5)).toMatch(/only replace 1/);
+		expect(no('Antique Carousel', 5, 5)).toMatch(/job marker/);
+		expect(no('Antique Carousel', 8, 2)).toMatch(/overlaps/);
+		expect(checkMove(g.G(), a, 'build', ['Teacups', at(7, 5)])).toMatch(/overlaps/);
+		const [week, cash] = [g.p(a).week, g.p(a).cash];
+		g.must(a, 'install', 'Antique Carousel', at(7, 5));
+		expect(g.p(a).rides.map((r) => r.ride).sort()).toEqual(['Antique Carousel', 'Arcade', 'Snack Stand']);
+		expect([g.p(a).week, g.p(a).cash, g.p(a).rating, g.p(a).circles]).toEqual([week! + 1, cash, 5, ['9,9']]);
+		expect(g.G().log.some((l) => /placed Antique Carousel, replacing Go-Karts/.test(l.text))).toBe(true);
+	});
 	it('with 3 players nominations go around the table and the Dealer stays out', () => {
 		const g = newGame('p3', 3);
 		g.finishQuarter();
@@ -336,7 +361,6 @@ describe('auction', () => {
 	});
 });
 
-const mk = (uid: string, ride: string, row: number, col: number, rotation = 0) => ({ uid, ride, cells: placedCells(ride, at(row, col, rotation)), built: true, open: false, rating: 0, income: 0 });
 
 /** Week 40 with the same three open rides each: Gardens, Ferris Wheel and Log Flume. */
 function winterGame(players = 2) {
@@ -413,7 +437,7 @@ describe('Grand Opening', () => {
 		g.must(a, 'seatGuests', { a: ['Charm'], b: ['Charm'], c: ['Water', 'Family'] });
 		expect(g.act(a, 'seatGuests', {})).toBe(false);
 		// 3 matches and a full Log Flume.
-		expect([g.p(a).score!.morning, g.p(a).cash, g.p(a).visionMet]).toEqual([4, 11, true]);
+		expect([g.p(a).score!.morning, g.p(a).cash, g.p(a).visionMet]).toEqual([4, 11, false]);
 		g.must(b, 'seatGuests', { a: ['Family'] });
 		// a's one waiting guest has to go to b. Seats are empty again after the morning.
 		expect([g.p(a).score!.walkIns, g.p(b).score!.wanderers, countGuests(g.p(a).line)]).toEqual([0, 1, 0]);
@@ -424,8 +448,8 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 5, decorate: 2, morning: 4, walkIns: 0, wanderers: 0, shows: 3, vision: 4 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([18, 5 + 1 + 3]);
+		expect(g.p(a).score).toEqual({ start: 5, decorate: 2, morning: 4, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([14, 5 + 1 + 3]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {

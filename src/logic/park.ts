@@ -1,6 +1,6 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
 import { CIRCLES, CONFIG, LANDMARKS, LANDMARK_RATING, RIDES, STALL_CASH, type Circle, type RideDef, type RideType } from '../data/gameConfig';
-import type { Cell, Placement, PlayerState } from './types';
+import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
 
@@ -29,6 +29,21 @@ export const lockedRows = (park: Park) => park.lockedRows;
 /** Squares that can't be built on: landmarks and everything already placed. */
 export function occupied(park: Park): Set<string> {
 	return new Set([...LANDMARK_AT.keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
+}
+
+/** Your rides that a used ride on these squares would have to replace. New rides and stalls can't replace anything. */
+export function overlappedRides(park: Pick<PlayerState, 'rides'>, ride: string, cells: Cell[]): PlacedRide[] {
+	if (!RIDES[ride].used) return [];
+	const keys = new Set(cells.map((c) => cellKey(...c)));
+	return park.rides.filter((r) => RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => keys.has(cellKey(...c))));
+}
+
+/** true, or why this ride can't go on these squares. A used ride may replace one ride it overlaps. */
+export function checkRide(p: PlayerState, ride: string, cells: Cell[]): true | string {
+	const [old, another] = overlappedRides(p, ride, cells);
+	if (another) return 'It can only replace 1 ride';
+	if (old && [p.staffed, p.extraSeat].includes(old.uid)) return `The ${old.ride} has a winter job marker, so it can't be replaced`;
+	return checkCells(old ? { ...p, rides: p.rides.filter((r) => r !== old) } : p, cells);
 }
 
 /** true, or why these squares can't be built on. `path` skips the rule that keeps the gate open. */
@@ -184,7 +199,7 @@ export function blockWarnings(p: PlayerState, add: { ride: string; cells: Cell[]
 		if (n <= reach(was, cells)) return;
 		out.push(n === Infinity ? `No path could ever reach ${name}.` : `${name[0].toUpperCase()}${name.slice(1)} would then need ${n} path square${n === 1 ? '' : 's'} to reach the gate.`);
 	};
-	for (const r of p.rides) if (!r.open && !RIDES[r.ride].noPath && !after.rides.find((o) => o.uid === r.uid)!.open) say(`the ${r.ride}`, r.cells.flatMap(neighbours));
+	for (const r of p.rides) if (!r.open && !RIDES[r.ride].noPath && after.rides.find((o) => o.uid === r.uid)?.open === false) say(`the ${r.ride}`, r.cells.flatMap(neighbours));
 	const placed = after.rides[after.rides.length - 1];
 	if (!placed.open && reach(now, placed.cells.flatMap(neighbours)) === Infinity) out.push(`No path could ever reach this ${add.ride}.`);
 	const stray = p.paths.filter((c) => reach(was, [c]) > 0 && reach(now, [c]) > reach(was, [c]));
@@ -208,6 +223,7 @@ export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[];
 		return copy;
 	}
 	if (add.ride) copy.circleRating += newCircles(p, add.cells).reduce((n, c) => n + (c.rating ?? 0), 0);
+	if (add.ride) copy.rides = copy.rides.filter((r) => !overlappedRides(copy, add.ride!, add.cells).includes(r));
 	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, built: true, open: false, rating: 0, income: 0 });
 	refreshPark(copy);
 	return copy;

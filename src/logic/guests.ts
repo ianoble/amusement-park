@@ -75,7 +75,7 @@ export function meetsVision(p: PlayerState, name: string | null, seating: Seatin
 	if (v.matching) return own(v.matching.type) >= v.matching.needed;
 	if (v.usedRides) return rides.filter((r) => RIDES[r.ride].used && seating[r.uid]?.length).length >= v.usedRides;
 	if (v.everyColor) return GUEST_TYPES.every((t) => own(t) > 0);
-	return rides.length > 0 && rides.every((r) => (seating[r.uid]?.length ?? 0) >= seatsOn(p, r));
+	return openSeats(p) >= v.fullSeats! && rides.every((r) => (seating[r.uid]?.length ?? 0) >= seatsOn(p, r));
 }
 
 /** A strong morning for this player: the most rating (their vision included), then money. */

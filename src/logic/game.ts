@@ -3,7 +3,7 @@ import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
 import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, NEW_RIDES, POSTER_GUESTS, RIDES, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
-import { cellKey, checkCells, checkDemolish, demolish, lockedRows, newCircles, openRides, placedCells, refreshPark } from './park';
+import { cellKey, checkCells, checkDemolish, checkRide, demolish, lockedRows, newCircles, openRides, overlappedRides, placedCells, refreshPark } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
@@ -108,7 +108,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		const pl = p as Placement;
 		if (!pl || !isInt(pl.row) || !isInt(pl.col) || !isInt(pl.rotation) || typeof pl.flipped !== 'boolean') return 'Choose where it goes';
 		const cells = placedCells(ride, pl);
-		const fits = checkCells(me, cells);
+		const fits = checkRide(me, ride, cells);
 		return fits === true ? affordsOvertime(overtime, maxOvertime(me, ride, cells), cost) : fits;
 	};
 	const affordsOvertime = (weeks: unknown = 0, max: number, cost: number): true | string => {
@@ -602,9 +602,13 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 	install(c, name: string, placement: Placement, overtime = 0) {
 		const p = c.G.players[c.playerID];
 		p.held.splice(p.held.indexOf(name), 1);
-		log(c.G, p.id, `placed ${name} (${plural(RIDES[name].weeks, 'week')})`);
+		const [old] = overlappedRides(p, name, placedCells(name, placement));
+		log(c.G, p.id, `placed ${name}${old ? `, replacing ${old.ride}` : ''} (${plural(RIDES[name].weeks, 'week')})`);
+		const wasOpen = p.rides.filter((r) => r.open);
+		p.rides = p.rides.filter((r) => r !== old);
 		placeRide(c, name, placement, overtime);
-		record(c.G, 'install', p.id, { ride: name, placement, overtime });
+		for (const r of p.rides) if (!r.open && wasOpen.some((o) => o.uid === r.uid)) log(c.G, p.id, `closed ${r.ride}, which lost its path to the gate`);
+		record(c.G, 'install', p.id, { ride: name, placement, overtime, ...(old ? { replaced: old.ride } : {}) });
 		afterAction(c);
 	},
 	finishBuild(c, overtime = 0) {

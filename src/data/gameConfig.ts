@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
-	rules: 5,
+	rules: 6,
 
 	startingCash: 12,
 	weeks: 52,
@@ -38,7 +38,7 @@ export const CONFIG = {
 
 	townSize: 5,
 	startingLine: 3,
-	lineLimit: 8,
+	lineLimit: 10,
 	advertiseWeeks: 2,
 	/** Guests in the bag at the start, by player count. */
 	bag: {
@@ -156,16 +156,17 @@ export interface Vision {
 	/** Used rides with any guest. */
 	usedRides?: number;
 	everyColor?: boolean;
-	allFull?: boolean;
+	/** Every open seat taken, with at least this many seats. */
+	fullSeats?: number;
 }
 
 export const VISIONS: Vision[] = [
-	{ name: 'Thrill Capital', text: '3 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 3 } },
-	{ name: 'Family Favorite', text: '6 Family guests on Family rides', matching: { type: 'Family', needed: 6 } },
-	{ name: 'Storybook Park', text: '3 Charm guests on Charm rides', matching: { type: 'Charm', needed: 3 } },
-	{ name: 'Second Chances', text: 'Any guests on 3 used rides', usedRides: 3 },
+	{ name: 'Thrill Capital', text: '5 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 5 } },
+	{ name: 'Family Favorite', text: '7 Family guests on Family rides', matching: { type: 'Family', needed: 7 } },
+	{ name: 'Storybook Park', text: '4 Charm guests on Charm rides', matching: { type: 'Charm', needed: 4 } },
+	{ name: 'Second Chances', text: 'Any guests on 4 used rides', usedRides: 4 },
 	{ name: 'Something for Everyone', text: 'A guest on their own color, for all four colors', everyColor: true },
-	{ name: 'Full House', text: 'Every seat on your open rides taken in the morning', allFull: true },
+	{ name: 'Full House', text: 'At least 9 seats on your open rides, all taken in the morning', fullSeats: 9 },
 ];
 
 export interface Show {

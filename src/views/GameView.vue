@@ -4,7 +4,7 @@ import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, lockedRows, newCircles, openRides, placedCells, previewPark, shapeCells } from '../logic/park';
+import { blockWarnings, cellKey, lockedRows, newCircles, openRides, overlappedRides, placedCells, previewPark, shapeCells } from '../logic/park';
 import type { Cell, ParkState, Placement, PlayerColor } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
@@ -149,8 +149,11 @@ const outcome = computed(() => {
 	const weeks = buildWeeks(me.value, ride, cells) - overtime.value;
 	const over = me.value.week + weeks - quarterLine(G.value);
 	const when = over <= 0 ? ` Takes ${weeks} wk.` : isWinter(G.value) ? ' It would not finish before the Grand Opening, so it would stay shut.' : ` It would need ${over} more wk next season.`;
-	return (after.rides[after.rides.length - 1].open ? `Open: ${gains || 'no change'}.` : 'Closed until a path connects it to the gate.') + (circles.length ? ` Bonus: ${circles.join(', ')}.` : '') + when;
+	return (replacing.value ? `Replaces ${replacing.value.ride}. ` : '') + (after.rides[after.rides.length - 1].open ? `Open: ${gains || 'no change'}.` : 'Closed until a path connects it to the gate.') + (circles.length ? ` Bonus: ${circles.join(', ')}.` : '') + when;
 });
+
+/** The ride this placement would replace. */
+const replacing = computed(() => (verdict.value === true && mode.value?.kind === 'ride' && pending.value ? overlappedRides(me.value, mode.value.ride, pending.value.cells)[0] : undefined));
 
 /** Things this placement would block, shown before it's confirmed. */
 const warnings = computed(() => (verdict.value === true && mode.value?.kind === 'ride' && pending.value ? blockWarnings(me.value, { ride: mode.value.ride, cells: pending.value.cells }) : []));
@@ -299,7 +302,7 @@ onUnmounted(() => {
 						</template>
 						<strong v-else-if="mode.kind === 'demolish'" class="text-sm">Demolish</strong>
 						<strong v-else class="text-sm">Paths: {{ pathCells.length }} of {{ CONFIG.pathsPerAction }}</strong>
-						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
+						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
 						<p class="w-full text-sm" :class="pending && verdict !== true && (mode.kind === 'ride' || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
 							{{ outcome ?? (mode.kind === 'path' ? `Click up to ${CONFIG.pathsPerAction} squares.` : mode.kind === 'demolish' ? `Click one stall, or up to ${CONFIG.pathsPerAction} path squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
@@ -368,6 +371,7 @@ onUnmounted(() => {
 						<WinterJobs v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="me.held.length">
 							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to place</h3>
+							<p class="mb-1 text-xs text-slate-400">On empty land, or over 1 of your rides to replace it.</p>
 							<button v-for="(r, i) in me.held" :key="i" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn" @click="start({ kind: 'ride', ride: r, held: true })">
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
 							</button>

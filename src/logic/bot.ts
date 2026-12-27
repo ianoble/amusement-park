@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, JOBS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove, isWinter, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkCells, connectedPaths, lockedRows, neighbours, occupied, previewPark, shapeCells } from './park';
+import { cellKey, checkCells, checkRide, connectedPaths, lockedRows, neighbours, occupied, placedCells, previewPark, shapeCells } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -10,8 +10,26 @@ export interface BotMove {
 	args: unknown[];
 }
 
-/** The bot builds its path straight back from the gate and hangs rides off it. */
-const SPINE: Cell[] = Array.from({ length: CONFIG.gridRows }, (_, i) => [CONFIG.gridRows - 1 - i, 5]);
+/** Squares along straight legs between these corners. */
+function route(...corners: Cell[]): Cell[] {
+	const out: Cell[] = [corners[0]];
+	for (const [r, c] of corners.slice(1)) {
+		for (let [y, x] = out[out.length - 1]; y !== r || x !== c; ) {
+			y += Math.sign(r - y);
+			x += Math.sign(c - x);
+			out.push([y, x]);
+		}
+	}
+	return out;
+}
+/** Main paths a bot may plan, all about as good: straight back, a step to the side, and a bend around the middle. */
+const ROUTES: Cell[][] = [
+	route([9, 5], [0, 5]),
+	route([9, 3], [7, 3], [7, 5], [0, 5]),
+	route([9, 4], [5, 4], [5, 6], [2, 6], [2, 5], [0, 5]),
+];
+/** The same one all game, and different for bots with the same vision. */
+const spineOf = (p: PlayerState) => ROUTES[([...(p.vision ?? '')].reduce((n, ch) => n + ch.charCodeAt(0), 0) + Number(p.id)) % ROUTES.length];
 
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
@@ -52,8 +70,8 @@ function orientations(ride: string): { rotation: number; flipped: boolean; cells
 }
 
 /** Best place where the ride would be open (or anywhere, with allowClosed): most rating, then least path frontage, then tightest against walls and other pieces. */
-function bestSpot(p: PlayerState, ride: string, allowClosed = false): { placement: Placement; gain: number } | null {
-	const spine = new Set(SPINE.map((c) => cellKey(...c)));
+function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: Set<string>): { placement: Placement; gain: number } | null {
+	const spine = new Set(spineOf(p).map((c) => cellKey(...c)));
 	const taken = occupied(p);
 	const connected = connectedPaths(p);
 	const blocked = (r: number, c: number) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
@@ -62,7 +80,7 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false): { placemen
 		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
 			for (let col = 0; col < CONFIG.gridCols; col++) {
 				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
-				if (cells.some(([r, c]) => blocked(r, c) || spine.has(cellKey(r, c)))) continue;
+				if (cells.some(([r, c]) => blocked(r, c) || spine.has(cellKey(r, c))) || (touching && !cells.some((c) => touching.has(cellKey(...c))))) continue;
 				const edge = cells.flatMap(neighbours);
 				if (!allowClosed && !RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
 				const gain = previewPark(p, { ride, cells }).rating - p.rating;
@@ -71,6 +89,21 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false): { placemen
 				const snug = edge.filter(([r, c]) => blocked(r, c)).length - 4 * frontage;
 				if (!best || gain > best.gain || (gain === best.gain && snug > best.snug)) best = { placement: { row, col, rotation, flipped }, gain, snug };
 			}
+	return best;
+}
+
+/** Best way to put a won ride where one of ours stands, and the ride's worth it would cost us. */
+function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Placement; gain: number; lost: number } | null {
+	let best: { placement: Placement; gain: number; lost: number } | null = null;
+	for (const old of p.rides) {
+		if (RIDES[old.ride].type === 'Stall' || RIDES[old.ride].countsAsPath) continue;
+		const without = { ...p, rides: p.rides.filter((r) => r !== old) };
+		const spot = bestSpot(without, ride, false, new Set(old.cells.map((c) => cellKey(...c))));
+		if (!spot || checkRide(p, ride, placedCells(ride, spot.placement)) !== true) continue;
+		const lost = rideValue(G, old.ride) + (old.rating - RIDES[old.ride].rating) / 2;
+		const gain = spot.gain;
+		if (!best || gain / 2 - lost > best.gain / 2 - best.lost) best = { placement: spot.placement, gain, lost };
+	}
 	return best;
 }
 
@@ -97,7 +130,7 @@ function branchPath(p: PlayerState, rides: string[]): Cell[] | null {
 
 function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMove {
 	const taken = occupied(me);
-	const spineLeft = SPINE.filter((c) => c[0] >= lockedRows(me) && !taken.has(cellKey(...c)));
+	const spineLeft = spineOf(me).filter((c) => c[0] >= lockedRows(me) && !taken.has(cellKey(...c)));
 	const layPath: BotMove = { move: 'layPaths', args: [spineLeft.slice(0, CONFIG.pathsPerAction)] };
 	if (!me.paths.length) return layPath;
 
@@ -117,7 +150,13 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 		const spot = bestSpot(me, ride);
 		if (spot) options.push({ m: { move, args: [ride, spot.placement] }, score: (rideValue(G, ride) + (spot.gain - def.rating) / 2 - cost * DOLLAR + 1) / def.weeks + rand() * 0.2 });
 	};
-	for (const ride of me.held) consider('install', ride, 0);
+	for (const ride of me.held) {
+		consider('install', ride, 0);
+		const def = RIDES[ride];
+		const swap = def.weeks <= weeksLeft ? bestSwap(G, me, ride) : null;
+		const worth = swap ? rideValue(G, ride) - def.rating / 2 + swap.gain / 2 - swap.lost : 0;
+		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: worth / def.weeks });
+	}
 	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash) consider('build', r.name, r.cost);
 	options.sort((a, b) => b.score - a.score);
 	if (options.length) return options[0].m;
@@ -173,7 +212,10 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 		return ok(m) ? m : { move: 'rest', args: [] };
 	}
 	if (G.stage === 'auction' && G.auction) {
-		const worth = (ride: string) => (bestSpot(me, ride) ? rideValue(G, ride) / DOLLAR / 2 : 0);
+		const worth = (ride: string) => {
+			const swap = bestSpot(me, ride) ? null : bestSwap(G, me, ride);
+			return bestSpot(me, ride) ? rideValue(G, ride) / DOLLAR / 2 : swap ? Math.max(0, rideValue(G, ride) - swap.lost) / DOLLAR / 2 : 0;
+		};
 		if (G.auction.lot == null) {
 			const lots = G.lots.map((l, i) => ({ i, l })).filter(({ l }) => l.status === 'open');
 			lots.sort((a, b) => worth(b.l.ride) - RIDES[b.l.ride].minBid - (worth(a.l.ride) - RIDES[a.l.ride].minBid));

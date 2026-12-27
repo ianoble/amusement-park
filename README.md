@@ -19,7 +19,7 @@ In the lobby, "Fill with Bots" adds a bot opponent. Rebuild and restart the serv
 
 ## Rules
 
-The game follows the rulebook, draft 5 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 6 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
 Where the rulebook leaves room, the online version does this:
 
@@ -27,6 +27,7 @@ Where the rulebook leaves room, the online version does this:
 - Everyone seats their guests at the same time on opening morning.
 - Walk-ins and wanderers move on their own. You only choose when a waiting guest could go to more than one rival.
 - Money from a bonus circle arrives after you pay for the build that covers it.
+- Placing a used ride over one of yours replaces it. There's no separate step.
 - A used ride you can't place has no effect.
 - Cash isn't shown to opponents, but every public change to it is in the log.
 
