@@ -38,6 +38,10 @@ export interface PlayerState {
 	lineOrder: number | null;
 	rides: PlacedRide[];
 	paths: Cell[];
+	/** Back rows not bought yet (missing in matches from before they could be). */
+	lockedRows?: number;
+	/** Rating for a full park, added at the Grand Opening. */
+	fullPark?: number;
 	/** Won at auction, waiting for an Install action. */
 	held: string[];
 	/** Weeks left on a build that ran into the quarter line. */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { CONFIG, RIDES } from '../data/gameConfig';
-import { cellKey, connectedPaths, isGate } from '../logic/park';
+import { cellKey, connectedPaths, isGate, lockedRows } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
 import { TYPE_HEX } from './theme';
 
@@ -9,7 +9,8 @@ import { TYPE_HEX } from './theme';
 const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string }>();
 const emit = defineEmits<{ hover: [r: number, c: number]; pick: [r: number, c: number] }>();
 
-const { gridRows: ROWS, gridCols: COLS, lockedBackRows: LOCKED } = CONFIG;
+const { gridRows: ROWS, gridCols: COLS } = CONFIG;
+const locked = computed(() => lockedRows(props.player));
 const squares = Array.from({ length: ROWS * COLS }, (_, i): Cell => [Math.floor(i / COLS), i % COLS]);
 const connected = computed(() => connectedPaths(props.player));
 
@@ -51,8 +52,21 @@ function nameTag(r: PlacedRide) {
 	const spot = labelSpot(r.cells);
 	const lines = spot.len >= 4 ? [r.ride] : r.ride.split(' ');
 	const longest = Math.max(...lines.map((l) => l.length));
-	return { ...spot, lines, size: Math.min(0.42, (spot.len * 0.92) / (longest * 0.58), 0.9 / lines.length) };
+	const closed = r.built && !r.open;
+	return { ...spot, y: spot.y - (closed ? 0.14 : 0), lines, size: Math.min(closed && lines.length > 1 ? 0.32 : 0.42, (spot.len * 0.92) / (longest * 0.58), 0.9 / lines.length) };
 }
+
+/** "No path to gate" under the name of each closed ride, shorter where it's narrow. */
+const closedTags = computed(() =>
+	props.player.rides
+		.filter((r) => r.built && !r.open)
+		.map((r) => {
+			const { x, y, len, lines, size } = nameTag(r);
+			const text = len > 1 ? 'No path to gate' : 'No path';
+			const font = Math.min(0.26, (len * 0.86) / (text.length * 0.55));
+			return { uid: r.uid, x, y: y + lines.length * size * 0.525 + 0.17, text, font, width: text.length * font * 0.55 + 0.1 };
+		})
+);
 
 const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} income, ${r.rating} rating` : 'closed, no path to the gate'}`;
 </script>
@@ -62,8 +76,8 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 		<defs>
 			<pattern :id="`dig-${player.id}`" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.2" height="0.4" fill="#000" opacity="0.45" /></pattern>
 		</defs>
-		<rect v-for="[r, c] in squares" :key="`${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="r < LOCKED ? '#1e293b' : (r + c) % 2 ? '#1f4d36' : '#23553c'" stroke="#0f2b1e" stroke-width="0.02" />
-		<text :x="COLS / 2" :y="LOCKED / 2 + 0.12" text-anchor="middle" font-size="0.4" fill="#64748b">Locked</text>
+		<rect v-for="[r, c] in squares" :key="`${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="r < locked ? '#1e293b' : (r + c) % 2 ? '#1f4d36' : '#23553c'" stroke="#0f2b1e" stroke-width="0.02" />
+		<text v-if="locked" :x="COLS / 2" :y="locked / 2 + 0.12" text-anchor="middle" font-size="0.4" fill="#64748b">Locked</text>
 
 		<g v-for="[r, c] in player.paths" :key="`p${r},${c}`">
 			<rect :x="c + 0.04" :y="r + 0.04" width="0.92" height="0.92" rx="0.1" fill="#d6c39a" :opacity="connected.has(cellKey(r, c)) ? 1 : 0.5" />
@@ -75,6 +89,11 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<template v-if="!ride.built"><rect v-for="[r, c] in ride.cells" :key="`d${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="`url(#dig-${player.id})`" /></template>
 			<path :d="outline(ride.cells)" stroke="#0b1220" stroke-width="0.08" stroke-linecap="square" fill="none" />
 			<text v-for="(line, i) in nameTag(ride).lines" :key="i" :x="nameTag(ride).x" :y="nameTag(ride).y + (i - (nameTag(ride).lines.length - 1) / 2) * nameTag(ride).size * 1.05 + nameTag(ride).size * 0.35" text-anchor="middle" :font-size="nameTag(ride).size" font-weight="700" fill="#0b1220">{{ line }}</text>
+		</g>
+
+		<g v-for="t in closedTags" :key="`closed-${t.uid}`" pointer-events="none">
+			<rect :x="t.x - t.width / 2" :y="t.y - 0.14" :width="t.width" height="0.28" rx="0.06" fill="#7f1d1d" />
+			<text :x="t.x" :y="t.y + t.font * 0.35" text-anchor="middle" :font-size="t.font" font-weight="700" fill="#fee2e2">{{ t.text }}</text>
 		</g>
 
 		<g v-if="ghost?.length" pointer-events="none">

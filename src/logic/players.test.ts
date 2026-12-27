@@ -6,7 +6,7 @@ describe('3 and 4 players', () => {
 	it('scales rides and lots, and leaves the Dealer out unless asked', () => {
 		const three = newGame('p3', 3).G();
 		const four = newGame('p4', 4).G();
-		expect([three.supply.Arcade, four.supply.Arcade]).toEqual([3, 4]);
+		expect([three.supply.Arcade, four.supply.Arcade]).toEqual([4, 5]);
 		expect([three.lots.length, four.lots.length]).toEqual([6, 8]);
 		expect([three.dealer, four.dealer, newGame('p2').G().dealer]).toEqual([false, false, true]);
 		expect(newGame('p3', 3, { dealer: true }).G().dealer).toBe(true);

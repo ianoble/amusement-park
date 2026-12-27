@@ -2,8 +2,8 @@
  * Every tunable number in the game. All values are untested starting guesses,
  * so balance changes should only ever need this file.
  */
-export type RideType = 'Family' | 'Thrill' | 'Water' | 'Charm';
-export const RIDE_TYPES: RideType[] = ['Family', 'Thrill', 'Water', 'Charm'];
+/** Stalls are fillers: they don't count for shows or 'beside' quirks. */
+export type RideType = 'Family' | 'Thrill' | 'Water' | 'Charm' | 'Stall';
 
 export const CONFIG = {
 	startingCash: 12,
@@ -12,20 +12,31 @@ export const CONFIG = {
 
 	gridRows: 10,
 	gridCols: 10,
-	/** Rows at the back (top of the grid) that can't be built on. */
+	/** Rows at the back (top of the grid) that can't be built on until a player buys them, nearest first. */
 	lockedBackRows: 2,
+	unlockRowCost: 6,
+	unlockRowWeeks: 1,
 	/** Columns of the front (bottom) row that count as the gate. */
 	gateCols: [3, 4, 5, 6],
 
 	pathsPerAction: 4,
 	pathWeeks: 1,
-	runParkWeeks: 1,
+	/** Removes one stall, or as many path squares as one action lays. No refund. */
+	demolishWeeks: 1,
+	/** Per week; a player picks how many weeks to run, up to the quarter line. */
 	runParkCash: 2,
+
+	/** End-of-game rating for a full park: the best line whose limit isn't exceeded. */
+	fullPark: [
+		{ maxEmpty: 0, rating: 8 },
+		{ maxEmpty: 5, rating: 5 },
+		{ maxEmpty: 10, rating: 3 },
+	],
 
 	minPlayers: 2,
 	maxPlayers: 4,
 	/** Added to every new ride's `copies`, by player count. */
-	extraRideCopies: { 2: -1, 3: 0, 4: 1 } as Record<number, number>,
+	extraRideCopies: { 2: 0, 3: 1, 4: 2 } as Record<number, number>,
 	/** By player count. Used rides repeat once all 12 have been dealt. */
 	lotsPerAuction: { 2: 4, 3: 6, 4: 8 } as Record<number, number>,
 
@@ -83,6 +94,8 @@ export interface UsedRide {
 	beside?: { type?: RideType; ride?: string; rating: number };
 	noPath?: boolean;
 	countsAsPath?: boolean;
+	/** Extra rating with a square in the very back row. */
+	backRow?: number;
 	/** The quirk depends on something version 1 leaves out, so it does nothing yet. */
 	quirkInactive?: boolean;
 }
@@ -109,17 +122,23 @@ export const USED_RIDES: UsedRide[] = [
 	{ name: 'Antique Carousel', type: 'Charm', shape: ['XX', 'XX'], weeks: 1, minBid: 3, income: 1, rating: 5, quirk: '+1 rating beside Gardens', beside: { ride: 'Gardens', rating: 1 } },
 	{ name: 'Dark Ride', type: 'Family', shape: ['XXXX', 'X...', 'XXXX'], weeks: 2, minBid: 3, income: 3, rating: 2, quirk: 'Ignores weather events', quirkInactive: true },
 	{ name: 'Monorail', type: 'Charm', shape: ['XXXXXXXX'], weeks: 2, minBid: 4, income: 1, rating: 5, quirk: 'Counts as path', countsAsPath: true },
-	{ name: 'Observation Tower', type: 'Charm', shape: ['X'], weeks: 2, minBid: 4, income: 1, rating: 4, quirk: '+1 rating in the back row', quirkInactive: true },
+	{ name: 'Observation Tower', type: 'Charm', shape: ['X'], weeks: 2, minBid: 4, income: 1, rating: 4, quirk: '+1 rating in the back row', backRow: 1 },
 	{ name: 'Wave Pool', type: 'Water', shape: ['.XX.', 'XXXX', 'XXXX', 'XXXX'], weeks: 3, minBid: 4, income: 3, rating: 3 },
 	{ name: 'Looping Coaster', type: 'Thrill', shape: ['XXXXX', 'X...X', 'X...X', 'XX.XX'], weeks: 2, minBid: 5, income: 4, rating: 3, quirk: 'Fails inspection unless maintained', quirkInactive: true },
 	{ name: 'Wooden Coaster', type: 'Thrill', shape: ['XXXXXX', 'XXXXXX', 'XX....', 'XX....', 'XX....'], weeks: 3, minBid: 5, income: 2, rating: 6 },
+];
+
+/** Gap fillers that never sell out. */
+export const STALLS: Omit<NewRide, 'type' | 'copies'>[] = [
+	{ name: 'Snack Stand', size: [1, 1], weeks: 1, cost: 2, income: 1, rating: 0 },
+	{ name: 'Gift Shop', size: [1, 2], weeks: 1, cost: 3, income: 1, rating: 0 },
 ];
 
 export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; minBid: number };
 
 /** New and used rides in one shape, by name. */
 export const RIDES: Record<string, RideDef> = Object.fromEntries([
-	...NEW_RIDES.map((r) => [
+	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const }))].map((r) => [
 		r.name,
 		{ name: r.name, type: r.type, shape: Array(r.size[0]).fill('X'.repeat(r.size[1])), weeks: r.weeks, cost: r.cost, minBid: 0, income: r.income, rating: r.rating, used: false },
 	]),

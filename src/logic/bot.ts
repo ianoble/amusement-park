@@ -1,7 +1,7 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, NEW_RIDES, RIDES } from '../data/gameConfig';
-import { actors, checkMove, qualifiedShows } from './game';
-import { cellKey, checkCells, connectedPaths, neighbours, occupied, previewPark, shapeCells } from './park';
+import { CONFIG, NEW_RIDES, RIDES, STALLS } from '../data/gameConfig';
+import { actors, checkMove, qualifiedShows, quarterLine } from './game';
+import { cellKey, checkCells, connectedPaths, emptySquares, lockedRows, neighbours, occupied, previewPark, shapeCells } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -10,7 +10,7 @@ export interface BotMove {
 }
 
 /** The bot builds its path straight back from the gate and hangs rides off it. */
-const SPINE: Cell[] = Array.from({ length: CONFIG.gridRows - CONFIG.lockedBackRows }, (_, i) => [CONFIG.gridRows - 1 - i, 4]);
+const SPINE: Cell[] = Array.from({ length: CONFIG.gridRows }, (_, i) => [CONFIG.gridRows - 1 - i, 4]);
 
 /** Rough worth in rating points, counting the income still to come. */
 function rideValue(G: ParkState, ride: string): number {
@@ -28,20 +28,20 @@ function orientations(ride: string): { rotation: number; flipped: boolean; cells
 	});
 }
 
-/** Best place where the ride would be open: most rating, then least path frontage, then tightest against walls and other pieces. */
-function bestSpot(p: PlayerState, ride: string): { placement: Placement; gain: number } | null {
+/** Best place where the ride would be open (or anywhere, with allowClosed): most rating, then least path frontage, then tightest against walls and other pieces. */
+function bestSpot(p: PlayerState, ride: string, allowClosed = false): { placement: Placement; gain: number } | null {
 	const spine = new Set(SPINE.map((c) => cellKey(...c)));
 	const taken = occupied(p);
 	const connected = connectedPaths(p);
-	const blocked = (r: number, c: number) => r < CONFIG.lockedBackRows || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
+	const blocked = (r: number, c: number) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
 	let best: { placement: Placement; gain: number; snug: number } | null = null;
 	for (const { rotation, flipped, cells: shape } of orientations(ride))
-		for (let row = CONFIG.lockedBackRows; row < CONFIG.gridRows; row++)
+		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
 			for (let col = 0; col < CONFIG.gridCols; col++) {
 				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
 				if (cells.some(([r, c]) => blocked(r, c) || spine.has(cellKey(r, c)))) continue;
 				const edge = cells.flatMap(neighbours);
-				if (!RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
+				if (!allowClosed && !RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
 				const gain = previewPark(p, { ride, cells }).rating - p.rating;
 				// Path frontage is what runs out first, so use as little as possible.
 				const frontage = edge.filter((c) => connected.has(cellKey(...c))).length;
@@ -74,7 +74,7 @@ function branchPath(p: PlayerState, rides: string[]): Cell[] | null {
 
 function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMove {
 	const taken = occupied(me);
-	const spineLeft = SPINE.filter((c) => !taken.has(cellKey(...c)));
+	const spineLeft = SPINE.filter((c) => c[0] >= lockedRows(me) && !taken.has(cellKey(...c)));
 	const layPath: BotMove = { move: 'layPaths', args: [spineLeft.slice(0, CONFIG.pathsPerAction)] };
 	if (!me.paths.length) return layPath;
 
@@ -97,7 +97,22 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 		const branch = branchPath(me, wants);
 		if (branch) return { move: 'layPaths', args: [branch] };
 	}
-	return { move: 'runPark', args: [] };
+
+	// Nothing bigger fits: make room, then fill gaps.
+	const cash = me.cash ?? 0;
+	if (lockedRows(me) && cash >= CONFIG.unlockRowCost && weeksLeft > 4) return { move: 'unlockRow', args: [] };
+	const fillable = emptySquares(me) - weeksLeft * 2 <= CONFIG.fullPark[CONFIG.fullPark.length - 1].maxEmpty;
+	for (const stall of [...STALLS].reverse()) {
+		if (stall.cost > cash) continue;
+		const spot = (G.quarter < 4 ? bestSpot(me, stall.name) : null) ?? (fillable ? bestSpot(me, stall.name, true) : null);
+		if (spot) return { move: 'build', args: [stall.name, spot.placement] };
+	}
+
+	// Run until the cheapest thing worth saving for is affordable, or to the quarter line.
+	const toLine = quarterLine(G) - me.week;
+	const prices = NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost > cash).map((r) => r.cost);
+	const saving = prices.length ? Math.ceil((Math.min(...prices) - cash) / CONFIG.runParkCash) : toLine;
+	return { move: 'runPark', args: [Math.max(1, Math.min(toLine, saving))] };
 }
 
 export function botDecision(G: ParkState, seat: string, rand: () => number = Math.random): BotMove | null {
@@ -108,7 +123,7 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 
 	if (G.stage === 'play') {
 		const m = playDecision(G, me, rand);
-		return ok(m) ? m : { move: 'runPark', args: [] };
+		return ok(m) ? m : { move: 'runPark', args: [1] };
 	}
 	if (G.stage === 'auction' && G.auction) {
 		const worth = (ride: string) => (bestSpot(me, ride) ? rideValue(G, ride) : 0);

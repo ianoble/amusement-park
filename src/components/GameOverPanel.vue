@@ -38,12 +38,13 @@ const order = computed(() => ranking(props.G));
 				</li>
 			</ul>
 			<table v-if="done" class="w-full text-sm">
-				<thead class="text-left text-xs text-slate-400"><tr><th class="py-1">Player</th><th class="text-right">Rides</th><th class="text-right">Shows</th><th class="text-right">Rating</th></tr></thead>
+				<thead class="text-left text-xs text-slate-400"><tr><th class="py-1">Player</th><th class="text-right">Rides</th><th class="text-right">Shows</th><th class="text-right">Full park</th><th class="text-right">Rating</th></tr></thead>
 				<tbody>
 					<tr v-for="s in order" :key="s" class="border-t border-slate-800">
 						<td class="py-1.5 font-semibold" :style="{ color: colorOf(s) }">{{ nameOf(s) }}</td>
-						<td class="text-right tabular-nums">{{ G.players[s].rating - G.players[s].showsWon.length * CONFIG.showRating }}</td>
+						<td class="text-right tabular-nums">{{ G.players[s].rating - G.players[s].showsWon.length * CONFIG.showRating - (G.players[s].fullPark ?? 0) }}</td>
 						<td class="text-right tabular-nums">{{ G.players[s].showsWon.length * CONFIG.showRating }}</td>
+						<td class="text-right tabular-nums">{{ G.players[s].fullPark ?? 0 }}</td>
 						<td class="text-right text-base font-bold tabular-nums">{{ G.players[s].rating }}</td>
 					</tr>
 				</tbody>

@@ -17,8 +17,8 @@ describe('setup', () => {
 		expect(G().lots.filter((l) => l.hot)).toHaveLength(1);
 		expect(G().usedDeck).toHaveLength(8);
 		expect(G().shows).toHaveLength(3);
-		expect(G().supply['Steel Coaster']).toBe(1);
-		expect(G().supply['Arcade']).toBe(2);
+		expect(G().supply['Steel Coaster']).toBe(2);
+		expect(G().supply['Arcade']).toBe(3);
 	});
 });
 
@@ -52,6 +52,69 @@ describe('calendar', () => {
 		expect(g.act(a, 'build', 'Gardens', at(8, 5))).toBe(false);
 		expect(g.act(a, 'build', 'Monorail', at(8, 0))).toBe(false);
 		expect(g.act(a, 'build', 'constructor', at(8, 0))).toBe(false);
+	});
+});
+
+describe('new actions', () => {
+	it('runs the park for several weeks, but not past the quarter line', () => {
+		const g = newGame();
+		const a = g.cur();
+		for (const bad of [0, -1, 1.5, 13, '2']) expect(g.act(a, 'runPark', bad)).toBe(false);
+		g.must(a, 'runPark', 5);
+		expect([g.p(a).week, g.p(a).cash]).toEqual([5, 22]);
+		g.must(g.cur(), 'runPark', 12);
+		expect(g.act(a, 'runPark', 8)).toBe(false);
+		g.must(a, 'runPark', 7);
+		expect(g.G().stage).toBe('auction');
+	});
+	it('unlocks back rows one at a time, front one first', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[a].cash = 13));
+		g.must(a, 'unlockRow');
+		expect([g.p(a).week, g.p(a).cash, g.p(a).lockedRows]).toEqual([1, 7, 1]);
+		g.must(g.cur(), 'runPark', 3);
+		expect(g.act(a, 'layPaths', [[0, 0]])).toBe(false);
+		g.must(a, 'layPaths', [[1, 0]]);
+		g.must(a, 'unlockRow');
+		g.tweak((G) => (G.players[a].cash = 50));
+		g.must(g.cur(), 'runPark', 1);
+		if (g.cur() !== a) g.must(g.cur(), 'runPark', 1);
+		expect(g.act(a, 'unlockRow')).toBe(false);
+	});
+	it('demolishing takes a week, refunds nothing and can close things', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[g.other(a)].week = 11));
+		expect(g.act(a, 'demolish', [[9, 4]])).toBe(false);
+		g.must(a, 'layPaths', [[9, 4]]);
+		g.must(a, 'build', 'Snack Stand', at(8, 4));
+		expect(g.p(a).income).toBe(1);
+		g.must(a, 'demolish', [[9, 4]]);
+		expect([g.p(a).paths.length, g.p(a).income, g.p(a).week, g.p(a).cash]).toEqual([0, 0, 3, 10]);
+		g.must(a, 'demolish', [[8, 4]]);
+		expect([g.p(a).rides.length, g.p(a).week, g.p(a).cash]).toEqual([0, 4, 10]);
+	});
+	it('stalls never run out', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[g.other(a)].week = 11));
+		for (let i = 0; i < 5; i++) g.must(a, 'build', 'Snack Stand', at(2, i));
+		expect(g.p(a).cash).toBe(2);
+		expect(g.G().supply['Snack Stand']).toBeUndefined();
+	});
+	it('adds the full park bonus at the end', () => {
+		const g = newGame();
+		g.tweak((G) => {
+			G.quarter = 4;
+			const p = G.players['0'];
+			p.lockedRows = 0;
+			p.rides = Array.from({ length: 10 }, (_, r) => ({ uid: `x${r}`, ride: 'Snack Stand', cells: Array.from({ length: r ? 10 : 7 }, (_, c): [number, number] => [r, c]), built: true, open: false, rating: 0, income: 0 }));
+			for (const o of Object.values(G.players)) o.week = 47;
+		});
+		g.finishQuarter();
+		expect(g.G().stage).toBe('over');
+		expect([g.p('0').fullPark, g.p('0').rating, g.p('1').rating]).toEqual([5, 5, 0]);
 	});
 });
 
@@ -224,7 +287,7 @@ describe('Grand Opening', () => {
 		// Open the tweaked rides.
 		const s = g.cur();
 		g.must(s, 'layPaths', [[3, 4]]);
-		while (g.G().stage === 'play') g.must(g.cur(), g.p(g.cur()).paths.length < 7 ? 'layPaths' : 'runPark', [[3, 4]]);
+		while (g.G().stage === 'play') g.p(g.cur()).paths.length < 7 ? g.must(g.cur(), 'layPaths', [[3, 4]]) : g.must(g.cur(), 'runPark');
 		expect(g.G().stage).toBe('opening');
 		expect(g.G().auction).toBeNull();
 		const early = Object.values(g.G().players).find((p) => p.lineOrder === 1)!.id;

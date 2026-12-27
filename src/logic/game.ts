@@ -2,7 +2,7 @@ import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
 import { CONFIG, NEW_RIDES, RIDES, SHOWS, USED_RIDES } from '../data/gameConfig';
-import { cellKey, checkCells, openRides, placedCells, refreshPark } from './park';
+import { cellKey, checkCells, checkDemolish, demolish, emptySquares, fullParkRating, lockedRows, openRides, placedCells, refreshPark } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
@@ -68,27 +68,34 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		return checkCells(me, placedCells(ride, pl));
 	};
 
-	if (['build', 'install', 'layPaths', 'runPark'].includes(name) && G.stage !== 'play') return 'You can only do that during the season';
+	if (['build', 'install', 'layPaths', 'runPark', 'unlockRow', 'demolish'].includes(name) && G.stage !== 'play') return 'You can only do that during the season';
 	switch (name) {
 		case 'build': {
 			const def = Object.hasOwn(RIDES, String(args[0])) ? RIDES[String(args[0])] : null;
 			if (!def || def.used) return 'No such ride';
-			if (!(G.supply[def.name] > 0)) return `No ${def.name} left`;
+			if (def.type !== 'Stall' && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
 			if (cash < def.cost) return `${def.name} costs $${def.cost}`;
 			return placement(def.name, args[1]);
 		}
 		case 'install':
 			if (!me.held.includes(String(args[0]))) return "You don't have that ride waiting";
 			return placement(String(args[0]), args[1]);
+		case 'demolish':
 		case 'layPaths': {
 			const cells = args[0] as Cell[];
 			if (!Array.isArray(cells) || !cells.length || !cells.every((c) => Array.isArray(c) && c.length === 2)) return 'Choose at least one square';
-			if (cells.length > CONFIG.pathsPerAction) return `At most ${CONFIG.pathsPerAction} path squares`;
+			if (name === 'layPaths' && cells.length > CONFIG.pathsPerAction) return `At most ${CONFIG.pathsPerAction} path squares`;
 			if (new Set(cells.map((c) => cellKey(...c))).size !== cells.length) return 'Choose different squares';
-			return checkCells(me, cells);
+			return name === 'demolish' ? checkDemolish(me, cells) : checkCells(me, cells);
 		}
-		case 'runPark':
-			return true;
+		case 'runPark': {
+			const weeks = args[0] ?? 1;
+			if (!isInt(weeks) || weeks < 1) return 'Run the park for at least 1 week';
+			return me.week + weeks <= quarterLine(G) ? true : 'That runs past the end of the quarter';
+		}
+		case 'unlockRow':
+			if (!lockedRows(me)) return 'Every row is unlocked';
+			return cash >= CONFIG.unlockRowCost ? true : `Unlocking a row costs $${CONFIG.unlockRowCost}`;
 		case 'nominate': {
 			if (G.stage !== 'auction' || !G.auction || G.auction.lot != null) return 'Not time to nominate';
 			const lot = isInt(args[0]) ? G.lots[args[0]] : undefined;
@@ -342,12 +349,15 @@ function resolveOpening(G: ParkState) {
 	}
 	for (const p of Object.values(G.players)) {
 		p.cash = cashOf(p) - Object.values(G.showBids[p.id]).reduce((n, b) => n + b, 0);
+		const empty = emptySquares(p);
+		p.fullPark = fullParkRating(empty);
+		if (p.fullPark) log(G, p.id, `gained ${p.fullPark} rating for a full park (${plural(empty, 'empty square')})`);
 		refreshPark(p);
 	}
 	G.stage = 'over';
 	const [winner] = ranking(G);
 	log(G, winner, 'wins the game');
-	record(G, 'gameOver', winner, { shows: G.showResults.map((r) => ({ ...r })), ranking: ranking(G) });
+	record(G, 'gameOver', winner, { shows: G.showResults.map((r) => ({ ...r })), emptySquares: Object.fromEntries(Object.values(G.players).map((p) => [p.id, emptySquares(p)])), ranking: ranking(G) });
 }
 
 /** Rating, then shows won, then who reached the last line first. */
@@ -374,7 +384,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const p = c.G.players[c.playerID];
 		const def = RIDES[name];
 		p.cash = cashOf(p) - def.cost;
-		c.G.supply[name]--;
+		if (def.type !== 'Stall') c.G.supply[name]--;
 		log(c.G, p.id, `built ${name} for $${def.cost} (${plural(def.weeks, 'week')})`);
 		placeRide(c, name, placement);
 		record(c.G, 'build', p.id, { ride: name, placement });
@@ -400,13 +410,36 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'layPaths', p.id, { cells });
 		afterAction(c);
 	},
-	runPark(c) {
+	demolish(c, cells: Cell[]) {
 		const { G } = c;
 		const p = G.players[c.playerID];
-		p.cash = cashOf(p) + CONFIG.runParkCash;
-		advance(G, p, CONFIG.runParkWeeks);
-		log(G, p.id, `ran the park for $${CONFIG.runParkCash}`);
-		record(G, 'runPark', p.id);
+		const wasOpen = p.rides.filter((r) => r.open).map((r) => r.uid);
+		const stall = p.rides.find((r) => r.cells.some((a) => cellKey(...a) === cellKey(...cells[0])))?.ride;
+		demolish(p, cells);
+		advance(G, p, CONFIG.demolishWeeks);
+		log(G, p.id, `demolished ${stall ? `a ${stall}` : plural(cells.length, 'path square')}`);
+		for (const r of p.rides) if (!r.open && wasOpen.includes(r.uid)) log(G, p.id, `closed ${r.ride}, which lost its path to the gate`);
+		record(G, 'demolish', p.id, { cells, ...(stall ? { stall } : {}) });
+		afterAction(c);
+	},
+	runPark(c, weeks = 1) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		const earned = weeks * CONFIG.runParkCash;
+		p.cash = cashOf(p) + earned;
+		advance(G, p, weeks);
+		log(G, p.id, `ran the park for ${plural(weeks, 'week')}, earning $${earned}`);
+		record(G, 'runPark', p.id, { weeks });
+		afterAction(c);
+	},
+	unlockRow(c) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		p.cash = cashOf(p) - CONFIG.unlockRowCost;
+		p.lockedRows = lockedRows(p) - 1;
+		advance(G, p, CONFIG.unlockRowWeeks);
+		log(G, p.id, `unlocked a back row for $${CONFIG.unlockRowCost}`);
+		record(G, 'unlockRow', p.id, { left: p.lockedRows });
 		afterAction(c);
 	},
 	nominate(c, index: number) {
@@ -467,7 +500,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 			ids.map((id): [string, PlayerState] => [
 				id,
 				// The first player counts as the latest arrival at week 0, which wins the tie.
-				{ id, cash: CONFIG.startingCash, week: 0, arrival: id === firstPlayer ? 1 : 0, lineOrder: null, rides: [], paths: [], held: [], carry: null, rating: 0, income: 0, showsWon: [] },
+				{ id, cash: CONFIG.startingCash, week: 0, arrival: id === firstPlayer ? 1 : 0, lineOrder: null, rides: [], paths: [], lockedRows: CONFIG.lockedBackRows, held: [], carry: null, rating: 0, income: 0, showsWon: [] },
 			]),
 		),
 		firstPlayer,
