@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CONFIG } from '../data/gameConfig';
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { saveSession, loadSession, clearSession } from "@engine/client";
@@ -685,8 +686,9 @@ onUnmounted(stopPolling);
 							>
 								+
 							</button>
-							<span class="text-sm text-slate-500 ml-1">({{ gameDef.minPlayers }}&ndash;{{ gameDef.maxPlayers }})</span>
+							<span class="text-sm text-slate-500 ml-1">({{ gameDef.minPlayers }}&ndash;{{ CONFIG.bestUpTo }}, or {{ gameDef.maxPlayers }} to experiment)</span>
 							</div>
+							<p v-if="numPlayers > CONFIG.bestUpTo" class="text-sm text-amber-300">Experimental. With {{ numPlayers }} players the waits are longer, and it's harder to catch up.</p>
 						</div>
 
 						<!-- Setup options (driven by gameDef.setupOptions) -->

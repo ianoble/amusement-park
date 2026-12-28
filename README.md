@@ -1,6 +1,6 @@
 # Amusement Park (online playtest)
 
-A 2 to 5 player prototype built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. Server game id: `amusement-park`.
+A 2 to 4 player prototype (5 is experimental) built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. Server game id: `amusement-park`.
 
 - `src/data/gameConfig.ts`: every tunable number, including all ride data. Change balance here.
 - `src/logic/`: rules, shared by the client and the server bundle. `park.ts` is geometry and ratings, `guests.ts` is seating, preview days and visions, `game.ts` is turns, auctions and the Grand Opening, `bot.ts` is the solo opponent.
@@ -19,7 +19,9 @@ In the lobby, "Fill with Bots" adds bot opponents, each with its own building st
 
 ## Rules
 
-The game follows the rulebook, draft 10 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 11 (52 weeks). `CONFIG.rules` holds the last draft that changed how the game plays: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+
+Five players and the Old Fairground map belong to an expansion in the rulebook, but both are still available here.
 
 Five more maps are optional (City Block, Two Gates, Hillside, Lakeside and Old Fairground), each rated 1 to 4 for complexity: turn on "Choose park maps" when creating a game. The last player in turn order picks first, and there is only one of each map except the standard one. Maps live in `MAPS` in `gameConfig.ts`.
 

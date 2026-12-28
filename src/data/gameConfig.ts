@@ -11,7 +11,7 @@ export const GUEST_TYPES: GuestType[] = ['Family', 'Thrill', 'Water', 'Charm'];
 export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
-	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
+	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
 	rules: 10,
 
 	/** On the standard map. */
@@ -55,6 +55,8 @@ export const CONFIG = {
 
 	minPlayers: 2,
 	maxPlayers: 5,
+	/** Balanced for up to this many. More is experimental, and belongs to the expansion in the rulebook. */
+	bestUpTo: 4,
 	/** Added to every new ride's `copies`, by player count. */
 	extraRideCopies: { 2: 0, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
 	/** Three auctions of these come from the 24 used rides, all different. */
