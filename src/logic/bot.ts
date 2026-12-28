@@ -1,5 +1,5 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType, type MapId } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, SHOWS, STALLS, VISIONS, type GuestType, type MapId } from '../data/gameConfig';
 import { actors, checkMove, isWinter, mapOwner, mapPicker, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
@@ -9,6 +9,46 @@ export interface BotMove {
 	move: string;
 	args: unknown[];
 }
+
+/** What a bot likes to build. Bonuses are in rating points. */
+export interface BotStyle {
+	name: string;
+	text: string;
+	/** Bonus for rides of a type. */
+	likes: Partial<Record<GuestType, number>>;
+	/** How much slow rides put it off: 1 judges a ride by what it gives per week, 0 ignores the weeks. */
+	hurry: number;
+	/** Bonus for each seat, which mostly means bigger rides. */
+	perSeat?: number;
+	/** Multiplies its auction bids. */
+	bids?: number;
+	/** The vision it keeps if it can. */
+	vision?: string;
+}
+
+/** A prime number of them, so that five bots in a game always differ (see styleOf). */
+export const BOT_STYLES: BotStyle[] = [
+	{ name: 'Quick Builder', text: 'Likes cheap rides that open fast', likes: {}, hurry: 1, vision: 'Something for Everyone' },
+	{ name: 'Thrill Seeker', text: 'Likes Thrill rides', likes: { Thrill: 3 }, hurry: 0.65, vision: 'Thrill Capital' },
+	{ name: 'Family Park', text: 'Likes Family rides', likes: { Family: 1.5 }, hurry: 0.4, perSeat: 1.5, vision: 'Family Favorite' },
+	{ name: 'Garden Lover', text: 'Likes Charm rides', likes: { Charm: 2 }, hurry: 0.6, vision: 'Storybook Park' },
+	{ name: 'Water Fan', text: 'Likes Water rides', likes: { Water: 3 }, hurry: 0.65, vision: 'Something for Everyone' },
+	{ name: 'Big Dreamer', text: 'Goes for the biggest rides', likes: {}, hurry: 0.3, perSeat: 1, vision: 'Full House' },
+	{ name: 'Bargain Hunter', text: 'Bids high for used rides', likes: {}, hurry: 0.6, bids: 1.5, vision: 'Second Chances' },
+];
+
+/** A bot's style. Worked out from things that never change during a game, so it stays the same after a reload. */
+export function styleOf(G: ParkState, seat: string): BotStyle {
+	const hash = [...`${G.shows.join()}${G.firstPlayer}`].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1_000_003, 7);
+	const n = BOT_STYLES.length;
+	return BOT_STYLES[(hash + Number(seat) * (1 + (Math.floor(hash / n) % (n - 1)))) % n];
+}
+
+/** Taken off a new ride's worth for each copy the park already has. */
+const REPEAT = 1.5;
+
+/** Added to a ride's worth if it helps toward a show or the bot's vision. */
+const GOAL_BONUS = 1;
 
 /** Path plans worth checking for a ride that would then fit. */
 const PLANS_TRIED = 15;
@@ -29,6 +69,23 @@ const DOLLAR = 0.25;
 function rideValue(G: ParkState, ride: string): number {
 	const def = RIDES[ride];
 	return def.rating / 2 + def.seats * 1.2 + (def.income + 1) * (CONFIG.weeks / CONFIG.quarterLength - G.quarter) * DOLLAR;
+}
+
+/** What a ride is worth to this bot, on top of rideValue: its taste, its goals and some variety. */
+function appeal(G: ParkState, p: PlayerState, ride: string, style: BotStyle): number {
+	const def = RIDES[ride];
+	if (def.type === 'Stall') return 0;
+	const has = (type: string) => p.rides.filter((r) => RIDES[r.ride].type === type).length;
+	const show = SHOWS.some((s) => G.shows.includes(s.name) && s.type === def.type && has(s.type) < s.needed);
+	const vision = VISIONS.find((v) => v.name === p.vision);
+	const goal = vision?.matching?.type === def.type || (vision?.usedRides && def.used) || (vision?.everyColor && !has(def.type));
+	return (
+		(style.likes[def.type as GuestType] ?? 0) +
+		(style.perSeat ?? 0) * (def.seats - 1) +
+		(show ? GOAL_BONUS : 0) +
+		(goal ? GOAL_BONUS : 0) -
+		REPEAT * p.rides.filter((r) => r.ride === ride).length
+	);
 }
 
 /** How many more guests of this color the park has room for. */
@@ -150,7 +207,7 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 	return out.sort((a, b) => b.score - a.score);
 }
 
-function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMove {
+function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: BotStyle): BotMove {
 	const lay = ({ move, args }: PathPlan): BotMove => ({ move, args });
 	if (!me.paths.length) return lay(pathPlans(G, me, rand)[0]);
 
@@ -172,20 +229,26 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number): BotMov
 	}
 
 	const options: { m: BotMove; score: number }[] = [];
+	const scoreOf = (ride: string, gain: number, cost: number) => (rideValue(G, ride) + appeal(G, me, ride, style) + (gain - RIDES[ride].rating) / 2 - cost * DOLLAR + 1) / RIDES[ride].weeks ** style.hurry;
 	const consider = (move: string, ride: string, cost: number) => {
-		const def = RIDES[ride];
-		if (def.weeks > weeksLeft) return;
+		if (RIDES[ride].weeks > weeksLeft) return;
 		const spot = bestSpot(me, ride);
-		if (spot) options.push({ m: { move, args: [ride, spot.placement] }, score: (rideValue(G, ride) + (spot.gain - def.rating) / 2 - cost * DOLLAR + 1) / def.weeks + rand() * 0.2 });
+		if (spot) options.push({ m: { move, args: [ride, spot.placement] }, score: scoreOf(ride, spot.gain, cost) + rand() * 0.2 });
 	};
+	// Keep enough money for a favorite that the next preview day would pay for.
+	const dayPay = isWinter(G) ? 0 : me.rides.filter((r) => r.open).reduce((n, r) => n + r.income, 0);
+	const dream = NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost > cash && r.cost <= cash + dayPay && r.weeks <= weeksLeft - (CONFIG.quarterLength * G.quarter - me.week))
+		.map((r) => ({ ...r, score: scoreOf(r.name, r.rating, r.cost) }))
+		.sort((a, b) => b.score - a.score)[0];
+	const spoilsPlan = (ride: string, cost: number) => !!dream && cash - cost + dayPay < dream.cost && scoreOf(ride, RIDES[ride].rating, cost) < dream.score;
 	for (const ride of me.held) {
 		consider('install', ride, 0);
 		const def = RIDES[ride];
 		const swap = def.weeks <= weeksLeft ? bestSwap(G, me, ride) : null;
 		const worth = swap ? rideValue(G, ride) - def.rating / 2 + swap.gain / 2 - swap.lost : 0;
-		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: worth / def.weeks });
+		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: (worth + appeal(G, me, ride, style)) / def.weeks ** style.hurry });
 	}
-	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash) consider('build', r.name, r.cost);
+	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
 	options.sort((a, b) => b.score - a.score);
 	if (options.length) return options[0].m;
 	// In winter there's no time to open up new ground.
@@ -228,7 +291,7 @@ function winterDecision(G: ParkState, me: PlayerState): BotMove | null {
 	return null;
 }
 
-export function botDecision(G: ParkState, seat: string, rand: () => number = Math.random): BotMove | null {
+export function botDecision(G: ParkState, seat: string, rand: () => number = Math.random, style = styleOf(G, seat)): BotMove | null {
 	if (!actors(G).includes(seat)) return null;
 	const me = G.players[seat];
 	const cash = me.cash ?? 0;
@@ -240,18 +303,19 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 			return { move: 'chooseMap', args: [free[Math.floor(rand() * free.length)]] };
 		}
 		const easiest = ['Something for Everyone', 'Storybook Park', 'Second Chances', 'Full House', 'Thrill Capital', 'Family Favorite'];
-		return { move: 'keepVision', args: [[...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0]] };
+		return { move: 'keepVision', args: [me.visionsDealt.find((v) => v === style.vision) ?? [...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0]] };
 	}
 	if (G.stage === 'play') {
 		if (overLimit(me)) return { move: 'returnGuests', args: [pickGuests(me, GUEST_TYPES.flatMap((t) => Array<GuestType>(me.line[t]).fill(t)), overLimit(me), false)] };
 		if (me.carry) return { move: 'finishBuild', args: [0] };
-		const m = playDecision(G, me, rand);
+		const m = playDecision(G, me, rand, style);
 		return ok(m) ? m : { move: 'rest', args: [] };
 	}
 	if (G.stage === 'auction' && G.auction) {
 		const worth = (ride: string) => {
 			const swap = bestSpot(me, ride) ? null : bestSwap(G, me, ride);
-			return bestSpot(me, ride) ? rideValue(G, ride) / DOLLAR / 2 : swap ? Math.max(0, rideValue(G, ride) - swap.lost) / DOLLAR / 2 : 0;
+			const value = rideValue(G, ride) + appeal(G, me, ride, style);
+			return ((style.bids ?? 1) * Math.max(0, bestSpot(me, ride) ? value : swap ? value - swap.lost : 0)) / DOLLAR / 2;
 		};
 		if (G.auction.lot == null) {
 			const lots = G.lots.map((l, i) => ({ i, l })).filter(({ l }) => l.status === 'open');

@@ -15,7 +15,7 @@ cd ../noble-bg-engine && npm start   # builds and serves on port 8000
 npm install && npm run dev           # in this folder
 ```
 
-In the lobby, "Fill with Bots" adds a bot opponent. Rebuild and restart the server after changing `src/logic` or `src/data`. Tests: `npm test`.
+In the lobby, "Fill with Bots" adds bot opponents, each with its own building style (`BOT_STYLES` in `bot.ts`). Bots run in the browser of whoever added them. Rebuild and restart the server after changing `src/logic` or `src/data`. Tests: `npm test`.
 
 ## Rules
 

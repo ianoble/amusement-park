@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
+import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
@@ -47,6 +48,8 @@ const acting = computed(() => (loaded.value ? actors(G.value) : []));
 const myMove = computed(() => acting.value.includes(props.playerID));
 /** Free to choose any action. */
 const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value) && !me.value.carry);
+/** Bots are only marked by the name the lobby gives them. */
+const botStyle = (s: string) => (/^Bot \d$/.test(nameOf(s)) ? styleOf(G.value, s) : null);
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
 /** Nobody has a park to show until the maps are chosen. */
@@ -367,6 +370,7 @@ onUnmounted(() => {
 					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
 							<h2 class="font-bold" :style="{ color: colorOf(o.id) }">{{ nameOf(o.id) }}</h2>
+							<span v-if="botStyle(o.id)" class="text-sm text-slate-300">{{ botStyle(o.id)!.name }}. {{ botStyle(o.id)!.text }}.</span>
 							<span v-if="o.map && o.map !== 'Standard'" class="text-sm text-sky-200" :title="mapOf(o).text">{{ o.map }}</span>
 							<span class="text-sm">Rating {{ o.rating }}</span>
 							<span class="text-sm">Seats {{ openSeats(o) }}</span>
