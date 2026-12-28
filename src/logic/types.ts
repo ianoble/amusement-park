@@ -22,6 +22,8 @@ export interface PlacedRide {
 	cells: Cell[];
 	/** False while under construction. */
 	built: boolean;
+	/** Finished in winter. */
+	debut?: boolean;
 	open: boolean;
 	/** Rating it gives now, landmarks and quirks included (0 while closed). */
 	rating: number;
@@ -71,6 +73,8 @@ export interface PlayerState {
 	/** Rating from bonus circles, kept even if the ride closes. */
 	circleRating: number;
 	jobs: JobId[];
+	/** In winter: any ride may replace an old one. */
+	renovating?: boolean;
 	/** The path square its mascot stands on, once there is a path. */
 	mascot?: Cell;
 	/** Rides (by uid) its mascot has visited this season. */
@@ -202,6 +206,9 @@ export interface ParkState extends BaseGameState {
 	seasonJobs: SeasonJobId[];
 	/** Job cards face down, next one last. Secret: empty for clients. */
 	jobDeck: SeasonJobId[];
+	/** Winter cards face up, and the rest. */
+	headliners?: JobId[];
+	headlinerDeck?: JobId[];
 	shows: string[];
 	/** Grand Opening bids, once committed. Other players' read {} until revealed. */
 	showBids: Record<string, Record<string, number>>;

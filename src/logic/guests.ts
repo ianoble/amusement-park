@@ -64,12 +64,12 @@ export function previewDay(p: PlayerState): PreviewResult {
 export function morningScore(p: PlayerState, r: PlacedRide, guests: GuestType[], players: number): { rating: number; cash: number } {
 	const own = guests.filter((t) => RIDES[r.ride].anyGuest || t === RIDES[r.ride].type).length;
 	const full = guests.length === seatsOn(p, r) ? RIDES[r.ride].seats - 1 : 0;
-	return { rating: own + full + (p.staffed === r.uid ? guests.length : 0), cash: (guests.length - own) * CONFIG.wrongColorCash[players] };
+	return { rating: own + full + (p.staffed === r.uid ? guests.length : 0) + (full && p.jobs.includes('photos') ? 1 : 0), cash: (guests.length - own) * CONFIG.wrongColorCash[players] };
 }
 
 /** Rating from the mascot with these rides carrying guests, from the best square on the path. */
 export function mascotScore(p: PlayerState, seating: Seating): number {
-	return Math.max(0, ...p.paths.map((c) => ridesBeside(p, c).filter((r) => seating[r.uid]?.length).length)) * CONFIG.mascotRating;
+	return Math.max(0, ...p.paths.map((c) => ridesBeside(p, c).filter((r) => seating[r.uid]?.length).length)) * CONFIG.mascotRating * (p.jobs.includes('band') ? 2 : 1);
 }
 
 /** Whether this seating achieves a vision. */

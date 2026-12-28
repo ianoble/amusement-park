@@ -1,7 +1,7 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, POSTER_GUESTS, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId, type SeasonJobId } from '../data/gameConfig';
+import { CONFIG, DECORATE_RATING, GUEST_TYPES, HEADLINERS, LIGHTS_RATING, winterJobs, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, POSTER_GUESTS, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId, type SeasonJobId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, mascotScore, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, mascotReach, newCircles, newVisits, openRides, overlappedRides, pieceCells, placedCells, previewPark, refreshPark, startPark, wornRide } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
@@ -103,7 +103,7 @@ const freeSeats = (p: PlayerState) => ridesWithSeats(p).filter((r) => (r.afterno
 
 /** Shows this player meets the requirement for. */
 export function qualifiedShows(G: ParkState, seat: string): string[] {
-	return G.shows.filter((name) => openRides(G.players[seat], showDef(name).type) >= showDef(name).needed);
+	return G.shows.filter((name) => G.players[seat].jobs.includes('barge') || openRides(G.players[seat], showDef(name).type) >= showDef(name).needed);
 }
 
 /** What a player can spend weeks on. */
@@ -220,8 +220,9 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			return true;
 		}
 		case 'winterJob': {
-			const job = JOBS.find((j) => j.id === args[0]);
+			const job = winterJobs().find((j) => j.id === args[0]);
 			if (!job) return 'No such job';
+			if (CONFIG.headliners && !G.headliners?.includes(job.id)) return 'That card is not on offer';
 			if (!isWinter(G)) return 'Jobs are only for winter';
 			if (me.jobs.includes(job.id)) return "You've already done that job";
 			if (me.week + job.weeks > quarterLine(G)) return `There aren't ${plural(job.weeks, 'week')} left`;
@@ -342,6 +343,7 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 	}
 	const logMap = watchMap(G, p);
 	ride.built = true;
+	if (isWinter(G) && CONFIG.winterDebut) ride.debut = true;
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
 	refreshPark(p);
 	log(G, p.id, ride.open ? `opened ${ride.ride}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
@@ -420,6 +422,11 @@ function startNextQuarter(c: MoveCtx) {
 	G.stage = 'play';
 	for (const p of Object.values(G.players)) p.lineOrder = null;
 	log(G, null, `${season(G)} begins.`);
+	if (isWinter(G)) {
+		for (const p of Object.values(G.players)) p.renovating = CONFIG.winterReplace;
+		G.headlinerDeck = CONFIG.headliners ? c.random.Shuffle(HEADLINERS.map((j) => j.id)) : [];
+		G.headliners = G.headlinerDeck.splice(-CONFIG.jobsShown);
+	}
 	if (isWinter(G)) G.lots = [];
 	else revealLots(G, c.random);
 	dealSeasonJobs(G, c.random);
@@ -524,8 +531,9 @@ function startOpening(c: MoveCtx) {
 	G.town = [];
 	log(G, null, 'The Grand Opening! Every rating is cut in half.');
 	for (const p of Object.values(G.players)) {
-		const start = Math.ceil(p.rating / 2);
-		const decorate = p.jobs.includes('decorate') ? DECORATE_RATING : 0;
+		const debut = p.rides.reduce((n, r) => n + (r.debut ? r.rating : 0), 0);
+		const start = Math.ceil((p.rating - debut) / 2) + debut;
+		const decorate = p.jobs.includes('decorate') ? (CONFIG.headliners ? LIGHTS_RATING : DECORATE_RATING) : 0;
 		p.score = { start, decorate, morning: 0, mascot: 0, walkIns: 0, wanderers: 0, shows: 0, vision: 0 };
 		p.rating = start + decorate;
 		log(G, p.id, `starts the day on ${p.rating} rating`);
@@ -553,6 +561,7 @@ function seatGuests(G: ParkState, p: PlayerState, seating: Seating) {
 		rating += s.rating;
 		cash += s.cash;
 	}
+	if (p.jobs.includes('food')) gain(p, 'decorate', Math.min(4, 2 * p.rides.filter((r) => r.open && RIDES[r.ride].type === 'Stall').length));
 	const mascot = mascotScore(p, seating);
 	p.seated = true;
 	gain(p, 'morning', rating);
@@ -566,11 +575,18 @@ function seatGuests(G: ParkState, p: PlayerState, seating: Seating) {
 function startAfternoon(c: MoveCtx) {
 	const { G } = c;
 	log(G, null, 'Afternoon: the morning guests go home happy, and every seat is empty again.');
+	for (const p of Object.values(G.players))
+		if (p.jobs.includes('performers')) {
+			const n = Math.min(3, countGuests(p.line));
+			for (const t of listGuests(p.line).slice(0, n)) p.line[t]--;
+			gain(p, 'decorate', n);
+		}
 	const drawn: { guest: GuestType; to: string | null }[] = [];
 	for (let i = 0; i < CONFIG.walkIns[seats(G).length] && G.bag.length; i++) {
 		const guest = G.bag.pop()!;
 		const spot = (s: string) => freeSeats(G.players[s]).find((r) => RIDES[r.ride].type === guest);
-		const [to] = seats(G).filter(spot).sort(lowestFirst(G));
+		const celebrity = i < 2 ? seats(G).find((s) => G.players[s].jobs.includes('ribbon') && spot(s)) : undefined;
+		const to = celebrity ?? seats(G).filter(spot).sort(lowestFirst(G))[0];
 		drawn.push({ guest, to: to ?? null });
 		if (!to) {
 			log(G, null, `A ${guest} guest walked in, found no seat and went home.`);
@@ -752,8 +768,10 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		p.cash = cashOf(p) - def.cost;
 		if (def.type !== 'Stall') c.G.supply[name]--;
 		log(c.G, p.id, `built ${name} for $${def.cost} (${plural(def.weeks, 'week')})`);
+		const [old] = overlappedRides(p, name, placedCells(name, placement));
+		p.rides = p.rides.filter((r) => r !== old);
 		placeRide(c, name, placement, overtime);
-		record(c.G, 'build', p.id, { ride: name, placement, overtime });
+		record(c.G, 'build', p.id, { ride: name, placement, overtime, ...(old ? { replaced: old.ride } : {}) });
 		afterAction(c, 'build');
 	},
 	install(c, name: string, placement: Placement, overtime = 0) {
@@ -896,7 +914,11 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 	winterJob(c, id: JobId, choice?: string | GuestType[]) {
 		const { G } = c;
 		const p = G.players[c.playerID];
-		const job = JOBS.find((j) => j.id === id)!;
+		const job = winterJobs().find((j) => j.id === id)!;
+		if (CONFIG.headliners) {
+			const next = G.headlinerDeck!.pop();
+			G.headliners!.splice(G.headliners!.indexOf(id), 1, ...(next ? [next] : []));
+		}
 		p.cash = cashOf(p) - job.cost;
 		p.jobs.push(id);
 		const ride = p.rides.find((r) => r.uid === choice)?.ride;
@@ -912,6 +934,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 			detail = `: ${guestText(choice as GuestType[])}`;
 			refillTown(G);
 		}
+		if (id === 'sponsor') p.cash += 2 * GUEST_TYPES.filter((t) => p.rides.some((r) => r.open && RIDES[r.ride].type === t)).length;
 		if (id === 'tickets') {
 			const earned = countGuests(p.line) * TICKET_CASH;
 			p.cash += earned;
@@ -1131,6 +1154,7 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 		pathPile: [],
 		dealerDeck: [],
 		jobDeck: [],
+		headlinerDeck: [],
 		bag: [],
 		bagLeft: G.bag.length,
 		auction: G.auction && { ...G.auction, bids: hideBids(G.auction.bids) },

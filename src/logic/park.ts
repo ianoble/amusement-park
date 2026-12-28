@@ -62,8 +62,8 @@ export function occupied(park: Park): Set<string> {
 }
 
 /** Your rides that a used ride on these squares would have to replace. New rides and stalls can't replace anything. */
-export function overlappedRides(park: Pick<PlayerState, 'rides'>, ride: string, cells: Cell[]): PlacedRide[] {
-	if (!RIDES[ride].used) return [];
+export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovating'>, ride: string, cells: Cell[]): PlacedRide[] {
+	if (!RIDES[ride].used && (!park.renovating || RIDES[ride].type === 'Stall')) return [];
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	return park.rides.filter((r) => RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => keys.has(cellKey(...c))));
 }
