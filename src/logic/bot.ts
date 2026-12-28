@@ -1,6 +1,6 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType } from '../data/gameConfig';
-import { actors, checkMove, isWinter, overLimit, qualifiedShows, wanderTargets } from './game';
+import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType, type MapId } from '../data/gameConfig';
+import { actors, checkMove, isWinter, mapOwner, mapPicker, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
@@ -234,8 +234,12 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 	const ok = (m: BotMove) => checkMove(G, seat, m.move, m.args) === true;
 
 	if (G.stage === 'setup') {
+		if (mapPicker(G)) {
+			const free = (Object.keys(MAPS) as MapId[]).filter((m) => mapOwner(G, m) === undefined);
+			return { move: 'chooseMap', args: [free[Math.floor(rand() * free.length)]] };
+		}
 		const easiest = ['Something for Everyone', 'Storybook Park', 'Second Chances', 'Full House', 'Thrill Capital', 'Family Favorite'];
-		return { move: 'keepVision', args: [[...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0], ...(G.chooseMaps ? [Object.keys(MAPS)[Math.floor(rand() * Object.keys(MAPS).length)]] : [])] };
+		return { move: 'keepVision', args: [[...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0]] };
 	}
 	if (G.stage === 'play') {
 		if (overLimit(me)) return { move: 'returnGuests', args: [pickGuests(me, GUEST_TYPES.flatMap((t) => Array<GuestType>(me.line[t]).fill(t)), overLimit(me), false)] };

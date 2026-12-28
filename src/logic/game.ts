@@ -45,13 +45,24 @@ function nextOnCalendar(G: ParkState): string | null {
 	return waiting[0]?.id ?? null;
 }
 
+/** Whoever picks a map next: the last player in turn order goes first. Null once everyone has one. */
+export function mapPicker(G: ParkState): string | null {
+	if (!G.chooseMaps) return null;
+	return Object.values(G.players).filter((p) => !p.map).sort((a, b) => a.arrival - b.arrival)[0]?.id ?? null;
+}
+
+/** Who already has this map. There's one board of each, except the standard map. */
+export const mapOwner = (G: ParkState, map: MapId) => (map === 'Standard' ? undefined : Object.values(G.players).find((p) => p.map === map)?.id);
+
 /** Seats that can act right now (several, when everyone decides at once). */
 export function actors(G: ParkState): string[] {
 	const undecided = (done: (p: PlayerState) => boolean) => Object.values(G.players).filter((p) => !done(p)).map((p) => p.id);
 	if (!isCurrentRules(G)) return [];
 	switch (G.stage) {
-		case 'setup':
-			return undecided((p) => p.vision != null);
+		case 'setup': {
+			const picker = mapPicker(G);
+			return picker ? [picker] : undecided((p) => p.vision != null);
+		}
 		case 'play': {
 			const next = Object.values(G.players).find(overLimit)?.id ?? nextOnCalendar(G);
 			return next == null ? [] : [next];
@@ -190,9 +201,13 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			}
 			return true;
 		}
+		case 'chooseMap':
+			if (G.stage !== 'setup' || !mapPicker(G)) return 'Maps are chosen before the game';
+			if (!Object.hasOwn(MAPS, String(args[0]))) return "That map isn't in this game";
+			return mapOwner(G, args[0] as MapId) === undefined ? true : 'Someone else has that map';
 		case 'keepVision':
 			if (G.stage !== 'setup') return 'Visions are chosen before the game';
-			if (args[1] !== undefined && !(G.chooseMaps && Object.hasOwn(MAPS, String(args[1])))) return "That map isn't in this game";
+			if (mapPicker(G)) return 'Choose a map first';
 			return me.visionsDealt.includes(String(args[0])) ? true : 'You were not dealt that vision';
 		case 'seatGuests': {
 			if (G.stage !== 'morning') return 'It is not opening morning';
@@ -786,18 +801,24 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		record(G, 'winterJob', p.id, { job: id, choice });
 		afterAction(c);
 	},
-	keepVision(c, name: string, map: MapId = 'Standard') {
+	chooseMap(c, map: MapId) {
+		const { G } = c;
+		const p = G.players[c.playerID];
+		p.map = map;
+		p.cash = MAPS[map].cash;
+		startPark(p);
+		log(G, p.id, `builds on the ${map} map`);
+		record(G, 'chooseMap', p.id, { map });
+		passControl(c);
+	},
+	keepVision(c, name: string) {
 		const { G } = c;
 		const p = G.players[c.playerID];
 		p.vision = name;
-		p.map = map;
-		p.cash = MAPS[map].cash;
-		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt, map });
+		p.map ??= 'Standard';
+		record(G, 'keepVision', p.id, { kept: name, dealt: p.visionsDealt });
 		if (!actors(G).length) {
 			G.stage = 'play';
-			// Only now, so nobody can tell who chose what beforehand.
-			for (const o of Object.values(G.players)) startPark(o);
-			if (G.chooseMaps) for (const s of seats(G)) log(G, s, `builds on the ${G.players[s].map} map`);
 			log(G, null, 'Everyone has a secret vision. Spring begins.');
 		}
 		passControl(c);
@@ -959,7 +980,7 @@ export const AmusementParkGame: Game<ParkState> = {
 		},
 		// No stage-specific moves: checkMove decides what each seat can do.
 		stages: { setup: {}, auction: {}, morning: {}, wander: {}, opening: {} },
-		// The game opens with everyone choosing a vision.
+		// The game opens with choosing maps, if it uses them, and visions.
 		onBegin: ({ G, events }) => {
 			if (G.stage === 'setup') events.setActivePlayers({ value: Object.fromEntries(actors(G).map((s) => [s, 'setup'])) });
 		},
@@ -973,7 +994,7 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 	const hideBids = (bids: Record<string, number>) => Object.fromEntries(Object.entries(bids).map(([s, b]) => [s, s === viewer ? b : HIDDEN]));
 	return {
 		...G,
-		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined, ...(G.stage === 'setup' && { map: undefined }) }])),
+		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined }])),
 		usedDeck: [],
 		pathPile: [],
 		dealerDeck: [],
@@ -994,7 +1015,7 @@ export const gameDef = defineGame<ParkState>({
 	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 to 5 players.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
-	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'Each player picks one of six maps, rated 1 to 4 for complexity. Best after a game or two on the standard map.', default: false }],
+	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'The last player in turn order picks first. Everyone can use the standard map, but there is only one of each other map. Rated 1 to 4 for complexity. Best after a game or two on the standard map.', default: false }],
 	validateMove: ({ G, playerID }, moveName, ...args) => checkMove(G, playerID, moveName, args),
 	stripSecretInfo: stripSecrets,
 });

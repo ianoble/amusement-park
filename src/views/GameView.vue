@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
+import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
@@ -49,7 +49,7 @@ const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overL
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
 /** Nobody has a park to show until the maps are chosen. */
-const choosingMaps = computed(() => G.value.stage === 'setup' && !!G.value.chooseMaps);
+const choosingMaps = computed(() => G.value.stage === 'setup' && !!mapPicker(G.value));
 const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? PLAYER_COLORS[Number(seat)]];
 
 const status = computed(() => {
@@ -60,7 +60,8 @@ const status = computed(() => {
 		case 'over':
 			return 'The game is over.';
 		case 'setup':
-			return myMove.value ? (G.value.chooseMaps ? 'Choose your map and secret vision.' : 'Choose your secret vision.') : `Waiting for ${waitingFor.value} to choose a vision.`;
+			if (choosingMaps.value) return myMove.value ? 'Choose your park map.' : `Waiting for ${waitingFor.value} to choose a map.`;
+			return myMove.value ? 'Choose your secret vision.' : `Waiting for ${waitingFor.value} to choose a vision.`;
 		case 'morning':
 			return myMove.value ? 'Grand Opening: seat your guests.' : `Grand Opening: waiting for ${waitingFor.value}.`;
 		case 'wander':

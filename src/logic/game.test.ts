@@ -641,32 +641,45 @@ describe('secrets over the network path', () => {
 describe('choosing maps', () => {
 	it('is off unless the host turns it on', () => {
 		const g = newGame('m', 2, true);
-		expect(checkMove(g.G(), '0', 'keepVision', [g.p('0').visionsDealt[0], 'Lakeside'])).toMatch(/map/);
+		expect(checkMove(g.G(), '0', 'chooseMap', ['Lakeside'])).toMatch(/before the game/);
 		g.must('0', 'keepVision', g.p('0').visionsDealt[0]);
 		expect([g.p('0').map, g.p('0').cash]).toEqual(['Standard', 12]);
 	});
-	it('each player picks one, unseen until everyone has, and starts with its cash', () => {
-		const g = newGame('m', 2, true, true);
-		expect(checkMove(g.G(), '0', 'keepVision', [g.p('0').visionsDealt[0], 'Moon'])).toMatch(/map/);
-		g.must('0', 'keepVision', g.p('0').visionsDealt[0], 'Lakeside');
-		const seen = () => (stripSecrets(g.G(), '1') as ParkState).players['0'].map;
-		expect([g.p('0').cash, seen(), g.G().log.some((l) => l.text.includes('Lakeside'))]).toEqual([9, undefined, false]);
-		g.must('1', 'keepVision', g.p('1').visionsDealt[0], 'Two Gates');
-		expect([seen(), g.p('1').cash, g.G().log.filter((l) => l.text.includes('map')).length]).toEqual(['Lakeside', 9, 2]);
+	it('goes from the last player in turn order to the first, in the open, before visions are kept', () => {
+		const g = newGame('m', 3, true, true);
+		const first = Number(g.G().firstPlayer);
+		const order = [2, 1, 0].map((n) => String((first + n) % 3));
+		const picks = ['Lakeside', 'Standard', 'Standard'];
+		expect(checkMove(g.G(), order[0], 'chooseMap', ['Moon'])).toMatch(/map/);
+		order.forEach((s, i) => {
+			expect(actors(g.G())).toEqual([s]);
+			expect(g.act(s, 'keepVision', g.p(s).visionsDealt[0])).toBe(false);
+			if (i) expect(checkMove(g.G(), s, 'chooseMap', ['Lakeside'])).toMatch(/Someone else/);
+			g.must(s, 'chooseMap', picks[i]);
+		});
+		expect((stripSecrets(g.G(), order[1]) as ParkState).players[order[0]].map).toBe('Lakeside');
+		expect(order.map((s) => g.p(s).cash)).toEqual([9, 12, 12]);
+		expect(actors(g.G())).toEqual(['0', '1', '2']);
+		for (const s of actors(g.G())) g.must(s, 'keepVision', g.p(s).visionsDealt[0]);
+		expect([g.G().stage, g.cur()]).toEqual(['play', g.G().firstPlayer]);
 	});
-	/** Everyone on the Old Fairground, at the start of spring. */
+	/** Both on the Old Fairground, at the start of spring. The rules allow only one, so the second is put there by hand. */
 	const fairground = () => {
 		const g = newGame('fair', 2, true, true);
-		for (const s of actors(g.G())) g.must(s, 'keepVision', g.p(s).visionsDealt[0], 'Old Fairground');
+		const [a, b] = [g.cur(), g.other(g.cur())];
+		g.must(a, 'chooseMap', 'Old Fairground');
+		g.must(b, 'chooseMap', 'Standard');
+		for (const s of actors(g.G())) g.must(s, 'keepVision', g.p(s).visionsDealt[0]);
+		g.tweak((G) => void (G.players[b] = { ...G.players[b], ...JSON.parse(JSON.stringify({ map: G.players[a].map, cash: G.players[a].cash, rides: G.players[a].rides, paths: G.players[a].paths })) }));
 		return g;
 	};
-	it('puts down the old fairground only once everyone has chosen', () => {
+	it('puts down the old fairground when it is chosen', () => {
 		const g = newGame('fair', 2, true, true);
-		g.must('0', 'keepVision', g.p('0').visionsDealt[0], 'Old Fairground');
-		expect([g.p('0').rides, g.p('0').paths]).toEqual([[], []]);
-		g.must('1', 'keepVision', g.p('1').visionsDealt[0], 'Hillside');
-		expect([g.p('0').cash, g.p('0').rides[0].open, g.p('0').paths.length]).toEqual([6, true, 4]);
-		expect([g.p('1').cash, g.p('1').rides.length, g.p('1').paths.length]).toEqual([9, 0, 0]);
+		const [a, b] = [g.cur(), g.other(g.cur())];
+		g.must(a, 'chooseMap', 'Old Fairground');
+		g.must(b, 'chooseMap', 'Hillside');
+		expect([g.p(a).cash, g.p(a).rides[0].open, g.p(a).paths.length]).toEqual([6, true, 4]);
+		expect([g.p(b).cash, g.p(b).rides.length, g.p(b).paths.length]).toEqual([9, 0, 0]);
 	});
 	it('restores the old ride once, for $5 and 2 weeks', () => {
 		const g = fairground();

@@ -1,6 +1,6 @@
 import { Client } from 'boardgame.io/client';
 import { expect } from 'vitest';
-import { actors, gameDef } from './game';
+import { actors, gameDef, mapPicker } from './game';
 import { noGuests } from './guests';
 import { placedCells, refreshPark } from './park';
 import type { MapId } from '../data/gameConfig';
@@ -59,6 +59,7 @@ export function newGame(seed = 'test', numPlayers = 2, keepSetup = false, maps =
 			else for (const s of actors(G())) must(s, 'bid', 0);
 		}
 	};
+	if (!keepSetup) while (mapPicker(G())) must(mapPicker(G())!, 'chooseMap', 'Standard');
 	if (!keepSetup) for (const s of actors(G())) must(s, 'keepVision', p(s).visionsDealt[0]);
 	return { G, state, act, must, cur, other, p, tweak, finishQuarter, finishAuction };
 }
