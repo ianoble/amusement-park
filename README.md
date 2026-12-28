@@ -31,6 +31,6 @@ Where the rulebook leaves room, the online version does this:
 - Money from a bonus circle arrives after you pay for the build that covers it.
 - Placing a used ride over one of yours replaces it. There's no separate step.
 - A used ride you can't place has no effect.
-- Cash isn't shown to opponents, but every public change to it is in the log.
+- Cash is hidden from opponents until the gates open at the start of the Grand Opening, but every public change to it is in the log.
 
 When a game ends, any player can download a JSON log of every action, bid and Dealer card.

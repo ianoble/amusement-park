@@ -638,6 +638,20 @@ describe('secrets over the network path', () => {
 	});
 });
 
+describe('opening the gates', () => {
+	it('shows everyone\'s money from the start of the Grand Opening, but never visions or bids', () => {
+		const g = newGame('gates', 3);
+		const view = (change: Partial<ParkState>) => stripSecrets({ ...g.G(), ...change }, '0') as ParkState;
+		expect([view({}).players['0'].cash, view({}).players['1'].cash]).toEqual([12, null]);
+		expect(view({ stage: 'auction' }).players['1'].cash).toBeNull();
+		for (const stage of ['morning', 'wander', 'opening'] as const) {
+			const seen = view({ stage, showBids: { 1: { Fireworks: 5 } } });
+			expect(seen.players['1']).toMatchObject({ cash: 12, vision: null, visionsDealt: [] });
+			expect(seen.showBids['1']).toEqual({});
+		}
+	});
+});
+
 describe('choosing maps', () => {
 	it('is off unless the host turns it on', () => {
 		const g = newGame('m', 2, true);

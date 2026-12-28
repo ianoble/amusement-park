@@ -68,7 +68,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 				</li>
 			</ul>
 			<div class="flex flex-wrap items-center gap-3">
-				<button type="button" class="btn" :disabled="checkMove(G, me, 'seatGuests', [seating]) !== true" @click="emit('act', 'seatGuests', seating)">Open the gates</button>
+				<button type="button" class="btn" :disabled="checkMove(G, me, 'seatGuests', [seating]) !== true" @click="emit('act', 'seatGuests', seating)">Seat these guests</button>
 				<span class="text-sm">This morning: <strong class="text-amber-300">+{{ totals.rating }} rating</strong>, <strong class="text-emerald-300">${{ totals.cash + stallCash }}</strong><span v-if="stallCash" class="text-slate-400"> (${{ stallCash }} from stalls)</span></span>
 			</div>
 			<p v-if="vision" class="text-sm" :class="meetsVision(p, vision.name, seating) ? 'text-emerald-300' : 'text-slate-300'">{{ vision.name }} ({{ vision.text }}): {{ meetsVision(p, vision.name, seating) ? 'achieved' : 'not yet' }}</p>

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
+import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
@@ -18,6 +18,7 @@ import AuctionResults from '../components/AuctionResults.vue';
 import GuestDots from '../components/GuestDots.vue';
 import VisionPanel from '../components/VisionPanel.vue';
 import ReturnPanel from '../components/ReturnPanel.vue';
+import GateOpening from '../components/GateOpening.vue';
 import MorningPanel from '../components/MorningPanel.vue';
 import OpeningScores from '../components/OpeningScores.vue';
 import WinterJobs from '../components/WinterJobs.vue';
@@ -204,6 +205,15 @@ const resultsDismissed = ref(0);
 const showLastAuction = computed(() => G.value.stage !== 'auction' && G.value.auctionResults.length > 0 && resultsDismissed.value !== G.value.quarter);
 const resultsClosed = ref(false);
 
+/** The gates swing open once per match on this device, not again after a reload. */
+const gatesKey = `amusement-park:gates:${props.matchID}:${props.playerID}`;
+const gatesSeen = ref(!!localStorage.getItem(gatesKey));
+const showGates = computed(() => !gatesSeen.value && gatesOpen(G.value) && G.value.stage !== 'over');
+function closeGates() {
+	gatesSeen.value = true;
+	localStorage.setItem(gatesKey, '1');
+}
+
 function downloadLog() {
 	const data = { game: gameDef.id, match: props.matchID, players: Object.fromEntries(Object.keys(G.value.players).map((s) => [s, nameOf(s)])), events: G.value.record };
 	const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -243,6 +253,7 @@ onUnmounted(() => {
 		</div>
 
 		<main v-else class="mx-auto max-w-7xl space-y-4 p-4">
+			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @done="closeGates" />
 			<Tracks :G="G" :name-of="nameOf" :color-of="colorOf" :acting="acting" />
 
 			<VisionPanel v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
@@ -345,6 +356,7 @@ onUnmounted(() => {
 							<span v-if="G.stage !== 'over'" class="text-sm">Line {{ countGuests(o.line) }} <GuestDots :guests="listGuests(o.line)" :size="16" /></span>
 							<span v-if="o.jobs.length" class="text-xs text-slate-400">{{ o.jobs.length }} winter job{{ o.jobs.length === 1 ? '' : 's' }}</span>
 							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
+							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
 						</div>
 						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to be placed: {{ o.held.join(', ') }}</p>
 						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />

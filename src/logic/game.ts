@@ -988,13 +988,16 @@ export const AmusementParkGame: Game<ParkState> = {
 	endIf: ({ G }): ParkGameOver | undefined => (G.stage === 'over' ? { winner: ranking(G)[0], winners: winners(G), ranking: ranking(G) } : undefined),
 };
 
+/** Once the gates open, everyone's money is on show. Bids aren't taken from it until they're all in. */
+export const gatesOpen = (G: ParkState) => ['morning', 'wander', 'opening', 'over'].includes(G.stage);
+
 /** What one player (or a spectator, null) is allowed to receive. */
 export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState {
 	if (G.stage === 'over' || !isCurrentRules(G)) return { ...G, usedDeck: [], dealerDeck: [], history: [] };
 	const hideBids = (bids: Record<string, number>) => Object.fromEntries(Object.entries(bids).map(([s, b]) => [s, s === viewer ? b : HIDDEN]));
 	return {
 		...G,
-		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: null, visionsDealt: [], vision: null, visionMet: undefined }])),
+		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: gatesOpen(G) ? p.cash : null, visionsDealt: [], vision: null, visionMet: undefined }])),
 		usedDeck: [],
 		pathPile: [],
 		dealerDeck: [],
