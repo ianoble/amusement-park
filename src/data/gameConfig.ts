@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
-	rules: 9,
+	rules: 10,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -75,6 +75,8 @@ export const CONFIG = {
 
 	/** Job cards face up. A taken one is replaced from the deck at once. */
 	jobsShown: 3,
+	/** Headliner cards to choose from in winter. */
+	headlinersShown: 3,
 	/** Most jobs a park can do each season: it keeps the cards until the season ends. */
 	jobsPerSeason: 3,
 	/** Copies of each job card. Enough that the deck never runs out. */
@@ -85,12 +87,8 @@ export const CONFIG = {
 	mascotTip: 1,
 	/** Scored on opening morning for each ride beside the mascot with a guest on it. */
 	mascotRating: 1,
-	/** Rides finished in winter keep their full rating at the Grand Opening. */
-	winterDebut: true,
-	/** In winter, new rides can replace old ones too. */
-	winterReplace: true,
-	/** Winter jobs are one-off cards, 3 face up, instead of a list. */
-	headliners: true,
+	/** How many times a player's new rides can replace old ones in winter. Used rides always can. */
+	renovations: 1,
 
 	showsRevealed: 3,
 	showRating: 3,
@@ -339,45 +337,34 @@ export const SEASON_JOBS: SeasonJob[] = [
 export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, paint: 2, swap: 2 };
 
 // ---------------------------------------------------------------------------
-// Winter jobs
+// Headliners (winter)
 // ---------------------------------------------------------------------------
 
-export type JobId = 'staff' | 'test' | 'decorate' | 'posters' | 'tickets' | 'band' | 'ribbon' | 'barge' | 'food' | 'performers' | 'sponsor' | 'photos';
-export interface Job {
-	id: JobId;
+export type HeadlinerId = 'band' | 'crew' | 'celebrity' | 'barge' | 'train' | 'parade' | 'food' | 'performers' | 'photos' | 'sponsor' | 'posters' | 'tickets';
+export interface Headliner {
+	id: HeadlinerId;
 	name: string;
 	weeks: number;
 	cost: number;
 	text: string;
 }
-
-export const JOBS: Job[] = [
-	{ id: 'staff', name: 'Hire staff', weeks: 3, cost: 4, text: 'Pick an open ride. Each guest on it scores 1 extra rating on opening morning' },
-	{ id: 'test', name: 'Test a ride', weeks: 3, cost: 3, text: 'Pick an open ride. It has 1 more seat for the Grand Opening' },
-	{ id: 'decorate', name: 'Decorate', weeks: 4, cost: 4, text: '2 rating at the start of the Grand Opening, after halving' },
-	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 2 guests of your choice from the town' },
-	{ id: 'tickets', name: 'Sell season tickets', weeks: 3, cost: 0, text: '$1 for each guest in your line' },
-];
-/** One of each, 3 face up. Taken like season jobs, but there's no second copy. */
-export const HEADLINERS: Job[] = [
+/** Rating, guests and money they give. */
+export const HEADLINER = { band: 2, parade: 3, food: 2, foodMax: 4, performers: 3, celebrity: 2, sponsor: 2, posters: 3, tickets: 1 };
+/** One of each. Some are face up, like season jobs. */
+export const HEADLINERS: Headliner[] = [
 	{ id: 'band', name: 'Marching band', weeks: 2, cost: 4, text: 'In the morning, your mascot scores 2 rating for each ride instead of 1' },
-	{ id: 'staff', name: 'TV crew', weeks: 3, cost: 4, text: 'Pick an open ride. In the morning, each guest on it scores 1 extra rating' },
-	{ id: 'ribbon', name: 'Celebrity guest', weeks: 2, cost: 4, text: 'The first 2 walk-ins come to you if you have a seat of their color' },
+	{ id: 'crew', name: 'TV crew', weeks: 3, cost: 4, text: 'Pick an open ride. In the morning, each guest on it scores 1 extra rating' },
+	{ id: 'celebrity', name: 'Celebrity guest', weeks: 2, cost: 4, text: 'The first 2 walk-ins come to you if you have a seat of their color' },
 	{ id: 'barge', name: 'Fireworks barge', weeks: 2, cost: 3, text: 'You can bid on every show, whatever rides you have' },
-	{ id: 'test', name: 'Extra train', weeks: 3, cost: 3, text: 'Pick an open ride. It has 1 more seat for the Grand Opening' },
-	{ id: 'decorate', name: 'Light parade', weeks: 3, cost: 4, text: '3 rating at the start of the Grand Opening, after halving' },
+	{ id: 'train', name: 'Extra train', weeks: 2, cost: 3, text: 'Pick an open ride. It has 1 more seat for the Grand Opening' },
+	{ id: 'parade', name: 'Light parade', weeks: 3, cost: 4, text: '3 rating at the start of the Grand Opening, after halving' },
 	{ id: 'food', name: 'Food festival', weeks: 2, cost: 3, text: 'In the morning, each open stall scores 2 rating, up to 4' },
 	{ id: 'performers', name: 'Street performers', weeks: 2, cost: 0, text: 'After the morning, up to 3 of your waiting guests go home happy for 1 rating each' },
 	{ id: 'photos', name: 'Ride photos', weeks: 3, cost: 4, text: 'In the morning, each full ride with 2 or more seats scores 1 extra rating' },
 	{ id: 'sponsor', name: 'Big sponsor', weeks: 2, cost: 0, text: '$2 for each color of ride you have open' },
-	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 2 guests of your choice from the town' },
+	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 3 guests of your choice from the town' },
 	{ id: 'tickets', name: 'Season tickets', weeks: 2, cost: 0, text: '$1 for each guest in your line' },
 ];
-export const winterJobs = () => (CONFIG.headliners ? HEADLINERS : JOBS);
-export const LIGHTS_RATING = 3;
-export const DECORATE_RATING = 2;
-export const POSTER_GUESTS = 2;
-export const TICKET_CASH = 1;
 
 // ---------------------------------------------------------------------------
 // Visions

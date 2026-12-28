@@ -32,7 +32,7 @@ const problem = computed(() => checkMove(props.G, props.me, 'commitShows', [clea
 					<span class="font-semibold">{{ s }}</span>
 					<span class="block text-xs text-slate-400">
 						Needs {{ showDef(s).needed }} open {{ showDef(s).type }}.
-						{{ mine.includes(s) ? 'You qualify.' : "You don't qualify." }}
+						{{ G.players[me].jobs.includes('barge') ? 'Your Fireworks barge lets you bid.' : mine.includes(s) ? 'You qualify.' : "You don't qualify." }}
 						{{ rivals(s) }}
 					</span>
 				</label>

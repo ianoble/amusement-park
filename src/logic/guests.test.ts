@@ -36,7 +36,7 @@ describe('opening morning', () => {
 		expect(morningScore(p, arcade, ['Family'], 2)).toEqual({ rating: 1, cash: 0 });
 	});
 	it('staff score for everyone, and an extra seat must be filled for the usual bonus', () => {
-		expect(morningScore({ ...p, staffed: flume.uid }, flume, ['Water', 'Family'], 2).rating).toBe(4);
+		expect(morningScore({ ...p, crewed: flume.uid }, flume, ['Water', 'Family'], 2).rating).toBe(4);
 		const extra = { ...p, extraSeat: flume.uid };
 		expect(openSeats(extra)).toBe(4);
 		expect(morningScore(extra, flume, ['Water', 'Water'], 2).rating).toBe(2);

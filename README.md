@@ -19,13 +19,14 @@ In the lobby, "Fill with Bots" adds bot opponents, each with its own building st
 
 ## Rules
 
-The game follows the rulebook, draft 9 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 10 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
 Five more maps are optional (City Block, Two Gates, Hillside, Lakeside and Old Fairground), each rated 1 to 4 for complexity: turn on "Choose park maps" when creating a game. The last player in turn order picks first, and there is only one of each map except the standard one. Maps live in `MAPS` in `gameConfig.ts`.
 
 Where the rulebook leaves room, the online version does this:
 
 - After one action, you go straight into a new turn if you're still furthest back. Otherwise you can do a second, different action or end your turn.
+- Street performers, the Celebrity guest and the Food festival work on their own at the Grand Opening.
 - Preview days seat your guests for the most money automatically. Nothing else is at stake.
 - Everyone seats their guests at the same time on opening morning.
 - Walk-ins and wanderers move on their own. You only choose when a waiting guest could go to more than one rival.

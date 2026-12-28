@@ -1,5 +1,5 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, winterJobs, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type MapId } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, pathPiece, placedCells, previewPark, ridesBeside, shapeCells, wornRide } from './park';
@@ -71,7 +71,7 @@ const DOLLAR = 0.25;
 /** Rough worth in rating points: half the rating survives, plus seats and the preview days still to come. */
 function rideValue(G: ParkState, ride: string): number {
 	const def = RIDES[ride];
-	return (isWinter(G) && CONFIG.winterDebut ? def.rating : def.rating / 2) + def.seats * 1.2 + (def.income + 1) * (CONFIG.weeks / CONFIG.quarterLength - G.quarter) * DOLLAR;
+	return (isWinter(G) ? def.rating : def.rating / 2) + def.seats * 1.2 + (def.income + 1) * (CONFIG.weeks / CONFIG.quarterLength - G.quarter) * DOLLAR;
 }
 
 /** What a ride is worth to this bot, on top of rideValue: its taste, its goals and some variety. */
@@ -147,7 +147,7 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 }
 
 /** Best way to put a won ride where one of ours stands, and the ride's worth it would cost us. */
-function bestSwap(G: ParkState, p: PlayerState, ride: string, keep = 0.5): { placement: Placement; gain: number; lost: number } | null {
+function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Placement; gain: number; lost: number } | null {
 	let best: { placement: Placement; gain: number; lost: number } | null = null;
 	for (const old of p.rides) {
 		if (RIDES[old.ride].type === 'Stall' || RIDES[old.ride].countsAsPath) continue;
@@ -158,6 +158,7 @@ function bestSwap(G: ParkState, p: PlayerState, ride: string, keep = 0.5): { pla
 		// In winter, compare what the old ride would still score with what the new one will.
 		const lost = isWinter(G) ? def.seats * 1.2 + old.rating * (old.debut ? 1 : 0.5) : rideValue(G, old.ride) + (old.rating - def.rating) / 2;
 		const gain = spot.gain + (isWinter(G) ? old.rating : 0);
+		const keep = isWinter(G) ? 1 : 0.5;
 		if (!best || gain * keep - lost > best.gain * keep - best.lost) best = { placement: spot.placement, gain, lost };
 	}
 	return best;
@@ -331,7 +332,6 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 	const cash = me.cash ?? 0;
 	const weeksLeft = CONFIG.weeks - me.week;
 	const second = secondAction(G, me.id) ? G.acted!.action : null;
-	const keep = CONFIG.winterDebut ? 1 : 0.5;
 	const found: { m: BotMove; score: number }[] = [];
 	const add = (m: BotMove, value: number, weeks: number) => value > 0.3 && weeks <= weeksLeft && checkMove(G, me.id, m.move, m.args) === true && found.push({ m, score: value / weeks });
 	if (second !== 'build') {
@@ -341,35 +341,35 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 			if (def.weeks > weeksLeft || seen.has(ride)) continue;
 			seen.add(ride);
 			// Some of the bot's taste still counts, but the finish line matters more.
-			const base = rideValue(G, ride) - def.rating * keep + appeal(G, me, ride, style) / 2 - cost * WINTER_DOLLAR;
+			const base = rideValue(G, ride) - def.rating + appeal(G, me, ride, style) / 2 - cost * WINTER_DOLLAR;
 			const spot = bestSpot(me, ride);
-			if (spot) add({ move, args: [ride, spot.placement] }, base + spot.gain * keep, def.weeks);
-			const swap = move === 'install' || me.renovating ? bestSwap(G, me, ride, keep) : null;
-			if (swap) add({ move, args: [ride, swap.placement] }, base + swap.gain * keep - swap.lost, def.weeks);
+			if (spot) add({ move, args: [ride, spot.placement] }, base + spot.gain, def.weeks);
+			const swap = move === 'install' || me.renovations ? bestSwap(G, me, ride) : null;
+			if (swap) add({ move, args: [ride, swap.placement] }, base + swap.gain - swap.lost, def.weeks);
 		}
 	}
-	if (second !== 'winterJob') {
+	if (second !== 'headliner') {
 		const line = countGuests(me.line);
 		const seats = openSeats(me);
 		const bySeats = ridesWithSeats(me).sort((a, b) => seatsOn(me, b) - seatsOn(me, a));
-		for (const job of CONFIG.headliners ? winterJobs().filter((j) => G.headliners!.includes(j.id)) : winterJobs()) {
-			const picks = pickGuests(me, G.town, Math.min(2, G.town.length));
-			const choice = job.id === 'staff' || job.id === 'test' ? bySeats[0]?.uid : job.id === 'posters' ? picks : undefined;
-			const worth: Record<string, number> = {
-				staff: bySeats[0] ? Math.min(line, seatsOn(me, bySeats[0])) : 0,
-				test: 1.2,
-				decorate: CONFIG.headliners ? 3 : 2,
-				posters: line + 2 <= CONFIG.lineLimit ? picks.filter((t) => wanted(me, t) > 0).length + (line < seats ? 0.4 : 0) : 0,
+		for (const job of HEADLINERS.filter((j) => G.headliners.includes(j.id))) {
+			const picks = pickGuests(me, G.town, Math.min(HEADLINER.posters, G.town.length));
+			const choice = job.id === 'crew' || job.id === 'train' ? bySeats[0]?.uid : job.id === 'posters' ? picks : undefined;
+			const worth: Record<HeadlinerId, number> = {
+				crew: bySeats[0] ? Math.min(line, seatsOn(me, bySeats[0])) : 0,
+				train: 1.2,
+				parade: HEADLINER.parade,
+				posters: line + HEADLINER.posters <= CONFIG.lineLimit ? picks.filter((t) => wanted(me, t) > 0).length + (line < seats ? 0.4 : 0) : 0,
 				tickets: line * WINTER_DOLLAR,
 				sponsor: 2 * WINTER_DOLLAR * GUEST_TYPES.filter((t) => me.rides.some((r) => r.open && RIDES[r.ride].type === t)).length,
 				band: Math.max(0, ...me.paths.map((c) => ridesBeside(me, c).length)) * Math.min(1, line / Math.max(1, seats)),
-				ribbon: 1.8,
+				celebrity: 1.8,
 				barge: G.shows.length > qualifiedShows(G, me.id).length ? cash * 0.08 : 0,
 				food: Math.min(4, 2 * me.rides.filter((r) => r.open && RIDES[r.ride].type === 'Stall').length),
 				performers: Math.max(0, Math.min(3, line - seats)),
 				photos: me.rides.filter((r) => r.open && RIDES[r.ride].seats > 1).length * Math.min(1, line / Math.max(1, seats)),
 			};
-			add({ move: 'winterJob', args: [job.id, choice] }, worth[job.id] - job.cost * WINTER_DOLLAR, job.weeks);
+			add({ move: 'headliner', args: [job.id, choice] }, worth[job.id] - job.cost * WINTER_DOLLAR, job.weeks);
 		}
 	}
 	return found.sort((a, b) => b.score - a.score)[0]?.m ?? { move: 'rest', args: [] };

@@ -4,7 +4,7 @@ import { Local } from 'boardgame.io/multiplayer';
 import { prepareGame } from '@engine/prepare';
 import { actors, checkMove, gameDef, ranking, stripSecrets, winners } from './game';
 import { countGuests, noGuests } from './guests';
-import { placedCells } from './park';
+import { placedCells, refreshPark } from './park';
 import { newGame } from './testUtils';
 import { HIDDEN, type ParkState } from './types';
 
@@ -473,12 +473,12 @@ describe('auction', () => {
 			p.rides = [mk('a', 'Go-Karts', 7, 5), mk('b', 'Arcade', 5, 5), mk('s', 'Snack Stand', 9, 3)];
 			p.held = ['Antique Carousel', 'Looping Coaster', 'Swing Ride'];
 			p.circles = ['9,9'];
-			p.jobs = ['staff'];
-			p.staffed = 'b';
+			p.jobs = ['crew'];
+			p.crewed = 'b';
 		});
 		const no = (ride: string, row: number, col: number) => checkMove(g.G(), a, 'install', [ride, at(row, col)]);
 		expect(no('Antique Carousel', 6, 5)).toMatch(/only replace 1/);
-		expect(no('Antique Carousel', 5, 5)).toMatch(/job marker/);
+		expect(no('Antique Carousel', 5, 5)).toMatch(/Headliner on it/);
 		expect(no('Antique Carousel', 8, 2)).toMatch(/overlaps/);
 		expect(checkMove(g.G(), a, 'build', ['Teacups', at(7, 5)])).toMatch(/overlaps/);
 		const [week, cash] = [g.p(a).week, g.p(a).cash];
@@ -526,32 +526,106 @@ function winterGame(players = 2) {
 	return g;
 }
 
-describe('winter jobs', () => {
-	it('each can be done once, for its weeks and cost', () => {
+describe('Headliners', () => {
+	it('come up 3 at a time, one of each, and only in winter', () => {
+		expect(checkMove(newGame().G(), newGame().cur(), 'headliner', ['parade'])).toMatch(/winter/);
 		const g = winterGame();
 		const a = g.cur();
+		const all = [...g.G().headliners, ...g.G().headlinerDeck];
+		expect([g.G().headliners.length, new Set(all).size, g.G().seasonJobs]).toEqual([3, 12, []]);
+		expect((stripSecrets(g.G(), a) as ParkState).headlinerDeck).toEqual([]);
+		g.tweak((G) => {
+			G.headliners = ['tickets', 'parade', 'food'];
+			G.headlinerDeck = ['band', 'sponsor'];
+		});
+		expect(g.act(a, 'headliner', 'band')).toBe(false);
+		g.must(a, 'headliner', 'parade');
+		expect([g.G().headliners, g.G().headlinerDeck, g.p(a).jobs, g.p(a).week, g.p(a).cash]).toEqual([['tickets', 'sponsor', 'food'], ['band'], ['parade'], 43, 16]);
+		expect(checkMove(g.G(), a, 'headliner', ['parade'])).not.toBe(true);
+	});
+	it('do what they say', () => {
+		const g = winterGame();
+		const a = g.cur();
+		const offer = (...ids: ParkState['headliners']) =>
+			g.tweak((G) => {
+				G.headliners = ids;
+				G.players[g.other(a)].week = 51;
+			});
 		g.tweak((G) => {
 			G.players[a].line = { ...noGuests(), Charm: 5 };
 			G.town = ['Water', 'Water', 'Family', 'Thrill', 'Charm'];
 		});
+		offer('posters', 'crew');
 		expect(g.p(a).rides.every((r) => r.open)).toBe(true);
-		expect(g.act(a, 'winterJob', 'staff')).toBe(false);
-		expect(g.act(a, 'winterJob', 'staff', 'nope')).toBe(false);
-		expect(checkMove(g.G(), a, 'winterJob', ['posters', ['Thrill', 'Thrill']])).toMatch(/town/);
-		g.must(a, 'winterJob', 'posters', ['Water', 'Water']);
-		expect([g.p(a).week, g.p(a).line.Water, g.G().town.length, g.p(a).cash]).toEqual([41, 2, 5, 20]);
-		g.tweak((G) => (G.players[g.other(a)].week = 51));
-		expect(checkMove(g.G(), a, 'winterJob', ['posters', ['Family', 'Thrill']])).toMatch(/already/);
-		g.must(a, 'winterJob', 'tickets');
-		expect([g.p(a).week, g.p(a).cash]).toEqual([44, 27]);
-		g.must(a, 'winterJob', 'staff', 'c');
-		g.must(a, 'winterJob', 'test', 'c');
-		expect([g.p(a).week, g.p(a).cash, g.p(a).staffed, g.p(a).extraSeat]).toEqual([50, 20, 'c', 'c']);
-		expect(checkMove(g.G(), a, 'winterJob', ['decorate'])).toMatch(/weeks left/);
+		expect(g.act(a, 'headliner', 'crew')).toBe(false);
+		expect(g.act(a, 'headliner', 'crew', 'nope')).toBe(false);
+		expect(checkMove(g.G(), a, 'headliner', ['posters', ['Thrill', 'Thrill', 'Water']])).toMatch(/town/);
+		g.must(a, 'headliner', 'posters', ['Water', 'Water', 'Family']);
+		expect([g.p(a).week, countGuests(g.p(a).line), g.G().town.length, g.p(a).cash]).toEqual([41, 8, 5, 20]);
+		offer('tickets', 'sponsor', 'crew');
+		g.must(a, 'headliner', 'tickets');
+		expect([g.p(a).week, g.p(a).cash]).toEqual([43, 28]);
+		// Charm and Water are open.
+		g.must(a, 'headliner', 'sponsor');
+		expect([g.p(a).week, g.p(a).cash]).toEqual([45, 32]);
+		g.must(a, 'headliner', 'crew', 'c');
+		offer('train', 'parade');
+		g.must(a, 'headliner', 'train', 'c');
+		expect([g.p(a).week, g.p(a).cash, g.p(a).crewed, g.p(a).extraSeat]).toEqual([50, 25, 'c', 'c']);
+		expect(checkMove(g.G(), a, 'headliner', ['parade'])).toMatch(/weeks left/);
 	});
-	it('are only for winter', () => {
-		const g = newGame();
-		expect(checkMove(g.G(), g.cur(), 'winterJob', ['decorate'])).toMatch(/winter/);
+	it('change the Grand Opening', () => {
+		const g = winterGame();
+		const a = g.cur();
+		const b = g.other(a);
+		g.tweak((G) => {
+			G.players[a].jobs = ['band', 'photos', 'food', 'performers', 'celebrity', 'barge'];
+			G.players[a].line = { ...noGuests(), Water: 2, Family: 4 };
+			// Beside the path at the bottom: open, with 1 ride next to it.
+			G.players[a].rides.push(mk('s', 'Snack Stand', 9, 3));
+			G.players[a].rides = G.players[a].rides.filter((r) => r.uid !== 'a');
+			refreshPark(G.players[a]);
+		});
+		g.finishQuarter();
+		g.tweak((G) => (G.bag = ['Family', 'Water', 'Charm']));
+		g.must(a, 'seatGuests', { c: ['Water', 'Water'] });
+		const s = g.p(a).score!;
+		// 2 matches, a full ride and its photos; the mascot twice; a stall and 3 guests sent home.
+		expect([s.morning, s.mascot, s.headliners]).toEqual([4, 2, 2 + 3]);
+		// The first 2 walk-ins (Charm, Water) go to a, though b has seats for both.
+		expect([s.walkIns, g.p(b).score!.walkIns]).toEqual([4, 0]);
+		expect(g.G().stage).toBe('opening');
+		// Not enough Thrill rides for the Stunt Show, but the barge will do.
+		g.must(a, 'commitShows', { 'Stunt Show': 1 });
+	});
+});
+
+describe('Big Debut', () => {
+	it('keeps the full rating of a ride finished in winter', () => {
+		const g = winterGame();
+		const a = g.cur();
+		const before = g.p(a).rating;
+		g.must(a, 'build', 'Drop Tower', at(6, 5));
+		const ride = g.p(a).rides.find((r) => r.ride === 'Drop Tower')!;
+		expect([ride.open, ride.debut]).toEqual([true, true]);
+		g.finishQuarter();
+		expect(g.p(a).score!.start).toBe(Math.ceil(before / 2) + ride.rating);
+		expect(g.p(g.other(a)).score!.start).toBe(Math.ceil(before / 2));
+	});
+	it('lets one new ride replace an old one, and only in winter', () => {
+		const g = winterGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[g.other(a)].week = 51));
+		// Gardens stand at (8, 5).
+		g.must(a, 'build', 'Teacups', at(8, 5));
+		expect(g.p(a).rides.map((r) => r.ride).sort()).toEqual(['Ferris Wheel', 'Log Flume', 'Teacups']);
+		expect(checkMove(g.G(), a, 'build', ['Arcade', at(6, 2)])).not.toBe(true);
+		g.tweak((G) => (G.players[a].held = ['Antique Carousel']));
+		expect(checkMove(g.G(), a, 'install', ['Antique Carousel', at(6, 2)])).toBe(true);
+		const spring = newGame();
+		const s = spring.cur();
+		spring.tweak((G) => (G.players[s].rides = [mk('x', 'Arcade', 8, 5)]));
+		expect(checkMove(spring.G(), s, 'build', ['Teacups', at(8, 5)])).not.toBe(true);
 	});
 });
 
@@ -561,7 +635,7 @@ describe('Grand Opening', () => {
 		const a = g.cur();
 		const b = g.other(a);
 		g.tweak((G) => {
-			G.players[a].jobs = ['decorate'];
+			G.players[a].jobs = ['parade'];
 			G.players[a].line = { ...noGuests(), Charm: 2, Water: 1, Family: 2 };
 			G.players[b].line = { ...noGuests(), Family: 1 };
 			G.players[a].vision = 'Full House';
@@ -569,8 +643,8 @@ describe('Grand Opening', () => {
 		});
 		g.finishQuarter();
 		expect(g.G().stage).toBe('morning');
-		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, halved, plus 2 for Decorate.
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([7, 5]);
+		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, halved, plus 3 for the Light parade.
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([8, 5]);
 		expect(actors(g.G()).sort()).toEqual(['0', '1']);
 		expect(g.act(a, 'seatGuests', { a: ['Charm', 'Charm'] })).toBe(false);
 		expect(g.act(a, 'seatGuests', { a: ['Thrill'] })).toBe(false);
@@ -590,20 +664,20 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 5, decorate: 2, morning: 4, mascot: 2, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([16, 5 + 1 + 1 + 3]);
+		expect(g.p(a).score).toEqual({ start: 5, headliners: 3, morning: 4, mascot: 2, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([17, 5 + 1 + 1 + 3]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {
 		const g = winterGame();
 		const a = g.cur();
 		const b = g.other(a);
-		g.tweak((G) => (G.players[a].jobs = ['decorate']));
+		g.tweak((G) => (G.players[a].jobs = ['parade']));
 		g.tweak((G) => (G.players[a].line.Charm = 1));
 		g.finishQuarter();
 		g.tweak((G) => (G.bag = ['Family', 'Family', 'Family', 'Charm', 'Charm', 'Charm', 'Charm', 'Charm']));
 		g.must(a, 'seatGuests', { a: ['Charm'] });
-		// 8 v 5: b takes two for 9, then a takes two; the fifth Charm guest goes home.
+		// 9 v 5: b takes two for 9, then a takes two; the fifth Charm guest goes home.
 		expect([g.p(b).score!.walkIns, g.p(a).score!.walkIns]).toEqual([4, 4]);
 	});
 	it('a wandering guest chooses between parks only when there are two to choose from', () => {

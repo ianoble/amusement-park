@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { CONFIG, HEADLINERS, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction, showDef } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
@@ -23,7 +23,7 @@ import GateOpening from '../components/GateOpening.vue';
 import MorningPanel from '../components/MorningPanel.vue';
 import OpeningScores from '../components/OpeningScores.vue';
 import SeasonJobs from '../components/SeasonJobs.vue';
-import WinterJobs from '../components/WinterJobs.vue';
+import Headliners from '../components/Headliners.vue';
 import OpeningPanel from '../components/OpeningPanel.vue';
 import GameOverPanel from '../components/GameOverPanel.vue';
 import ParkLog from '../components/ParkLog.vue';
@@ -53,7 +53,7 @@ const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overL
 const botStyle = (s: string) => (/^Bot \d$/.test(nameOf(s)) ? styleOf(G.value, s) : null);
 /** One action done this turn, with a different one still allowed. */
 const second = computed(() => myTurn.value && secondAction(G.value, props.playerID));
-const ACTION_DONE: Record<string, string> = { build: 'built', layPaths: 'laid paths', advertise: 'advertised', unlockRow: 'cleared a row', demolish: 'demolished', seasonJob: 'done a job', winterJob: 'done a winter job', restoreOldRide: 'restored your old ride', tearDownOldRide: 'torn down your old ride' };
+const ACTION_DONE: Record<string, string> = { build: 'built', layPaths: 'laid paths', advertise: 'advertised', unlockRow: 'cleared a row', demolish: 'demolished', seasonJob: 'done a job', headliner: 'booked a Headliner', restoreOldRide: 'restored your old ride', tearDownOldRide: 'torn down your old ride' };
 const used = (action: string) => second.value && G.value.acted!.action === action;
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
@@ -405,7 +405,7 @@ onUnmounted(() => {
 							<span class="text-sm">Rating {{ o.rating }}</span>
 							<span class="text-sm">Seats {{ openSeats(o) }}</span>
 							<span v-if="G.stage !== 'over'" class="text-sm">Line {{ countGuests(o.line) }} <GuestDots :guests="listGuests(o.line)" :size="16" /></span>
-							<span v-if="o.jobs.length" class="text-xs text-slate-400">{{ o.jobs.length }} winter job{{ o.jobs.length === 1 ? '' : 's' }}</span>
+							<span v-if="o.jobs.length" class="text-xs text-sky-200">Headliners: {{ o.jobs.map((id) => HEADLINERS.find((j) => j.id === id)!.name).join(', ') }}</span>
 							<span v-if="o.jobCards?.length" class="text-xs text-slate-400">{{ o.jobCards.length }} of {{ CONFIG.jobsPerSeason }} jobs</span>
 							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
 							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
@@ -424,6 +424,8 @@ onUnmounted(() => {
 							<button type="button" class="btn shrink-0 max-lg:hidden" @click="move('pass')">End turn</button>
 						</div>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" :walk-to="walkTo" @act="move" />
+						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter keep their full rating at the Grand Opening. {{ me.renovations ? 'Once this winter, a new ride can replace one of your old ones.' : 'Your new-ride replacement is used. Rides you won can still replace old ones.' }}</p>
+						<Headliners :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
@@ -465,7 +467,6 @@ onUnmounted(() => {
 								<strong class="block">Rest until week {{ quarterLine(G) }}</strong><span class="text-xs text-slate-400">{{ isWinter(G) ? 'Earns nothing in winter' : `Earns $${(quarterLine(G) - me.week) * CONFIG.restCash}` }}</span>
 							</button>
 						</div>
-						<WinterJobs :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="me.held.length" :class="on('park', 'build')">
 							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to place</h3>
 							<p class="mb-1 text-xs text-slate-400">On empty land, or over 1 of your rides to replace it.</p>

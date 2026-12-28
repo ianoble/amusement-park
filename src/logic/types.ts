@@ -1,5 +1,5 @@
 import type { BaseGameState } from '@engine/client';
-import type { GuestType, Guests, JobId, MapId, SeasonJobId } from '../data/gameConfig';
+import type { GuestType, Guests, HeadlinerId, MapId, SeasonJobId } from '../data/gameConfig';
 
 export type PlayerColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple';
 export const PLAYER_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow', 'purple'];
@@ -22,7 +22,7 @@ export interface PlacedRide {
 	cells: Cell[];
 	/** False while under construction. */
 	built: boolean;
-	/** Finished in winter. */
+	/** Finished in winter, so its rating isn't halved. */
 	debut?: boolean;
 	open: boolean;
 	/** Rating it gives now, landmarks and quirks included (0 while closed). */
@@ -37,7 +37,7 @@ export interface PlacedRide {
 /** Rating gained in each part of the Grand Opening. */
 export interface Score {
 	start: number;
-	decorate: number;
+	headliners: number;
 	morning: number;
 	mascot: number;
 	walkIns: number;
@@ -72,9 +72,10 @@ export interface PlayerState {
 	circles: string[];
 	/** Rating from bonus circles, kept even if the ride closes. */
 	circleRating: number;
-	jobs: JobId[];
-	/** In winter: any ride may replace an old one. */
-	renovating?: boolean;
+	/** Headliner cards taken in winter. */
+	jobs: HeadlinerId[];
+	/** In winter: how many more new rides may replace an old one. */
+	renovations?: number;
 	/** The path square its mascot stands on, once there is a path. */
 	mascot?: Cell;
 	/** Rides (by uid) its mascot has visited this season. */
@@ -83,8 +84,8 @@ export interface PlayerState {
 	jobCards?: SeasonJobId[];
 	/** Rides (by uid) it has painted. */
 	painted?: string[];
-	/** Rides (by uid) with this player's staff marker and extra seat. */
-	staffed?: string;
+	/** Rides (by uid) with this player's TV crew and extra seat. */
+	crewed?: string;
 	extraSeat?: string;
 	/** Vision cards dealt, until one is kept. Hidden from the others. */
 	visionsDealt: string[];
@@ -206,9 +207,9 @@ export interface ParkState extends BaseGameState {
 	seasonJobs: SeasonJobId[];
 	/** Job cards face down, next one last. Secret: empty for clients. */
 	jobDeck: SeasonJobId[];
-	/** Winter cards face up, and the rest. */
-	headliners?: JobId[];
-	headlinerDeck?: JobId[];
+	/** Headliner cards face up in winter, and the rest of the deck (secret). */
+	headliners: HeadlinerId[];
+	headlinerDeck: HeadlinerId[];
 	shows: string[];
 	/** Grand Opening bids, once committed. Other players' read {} until revealed. */
 	showBids: Record<string, Record<string, number>>;

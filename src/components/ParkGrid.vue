@@ -112,9 +112,9 @@ const seated = computed(() =>
 		return (r.afternoon ?? []).slice(0, r.cells.length).map((t, i) => ({ key: `${r.uid}-${i}`, t, r: r.cells[i][0], c: r.cells[i][1] }));
 	})
 );
-const markers = computed(() => props.player.rides.flatMap((r) => [props.player.staffed === r.uid && { uid: r.uid, text: 'Staff', cell: r.cells[0], y: 0.05 }, props.player.extraSeat === r.uid && { uid: `${r.uid}x`, text: '+1 seat', cell: r.cells[r.cells.length - 1], y: 0.69 }].filter((m) => !!m)));
+const markers = computed(() => props.player.rides.flatMap((r) => [props.player.crewed === r.uid && { uid: r.uid, text: 'TV crew', cell: r.cells[0], y: 0.05 }, props.player.extraSeat === r.uid && { uid: `${r.uid}x`, text: '+1 seat', cell: r.cells[r.cells.length - 1], y: 0.69 }, r.debut && r.open && { uid: `${r.uid}d`, text: 'New!', cell: r.cells[r.cells.length - 1], y: props.player.extraSeat === r.uid ? 0.05 : 0.69 }].filter((m) => !!m)));
 
-const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating` : 'closed, no path to the gate'}`;
+const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${r.debut ? ', new this winter' : ''}` : 'closed, no path to the gate'}`;
 </script>
 
 <template>

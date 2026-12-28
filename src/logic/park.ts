@@ -62,8 +62,8 @@ export function occupied(park: Park): Set<string> {
 }
 
 /** Your rides that a used ride on these squares would have to replace. New rides and stalls can't replace anything. */
-export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovating'>, ride: string, cells: Cell[]): PlacedRide[] {
-	if (!RIDES[ride].used && (!park.renovating || RIDES[ride].type === 'Stall')) return [];
+export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovations'>, ride: string, cells: Cell[]): PlacedRide[] {
+	if (!RIDES[ride].used && (!park.renovations || RIDES[ride].type === 'Stall')) return [];
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	return park.rides.filter((r) => RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => keys.has(cellKey(...c))));
 }
@@ -72,7 +72,7 @@ export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovating'>,
 export function checkRide(p: PlayerState, ride: string, cells: Cell[]): true | string {
 	const [old, another] = overlappedRides(p, ride, cells);
 	if (another) return 'It can only replace 1 ride';
-	if (old && [p.staffed, p.extraSeat].includes(old.uid)) return `The ${old.ride} has a winter job marker, so it can't be replaced`;
+	if (old && [p.crewed, p.extraSeat].includes(old.uid)) return `The ${old.ride} has a Headliner on it, so it can't be replaced`;
 	const without = old ? { ...p, rides: p.rides.filter((r) => r !== old) } : p;
 	return checkCells(without, cells, false, openWater(without, ride));
 }
