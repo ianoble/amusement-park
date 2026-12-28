@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type MapId } from '../data/gameConfig';
 import { actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, mascotReach, neighbours, newCircles, occupied, openWater, pathPiece, placedCells, previewPark, ridesBeside, shapeCells, wornRide } from './park';
+import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -211,7 +211,7 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 }
 
 function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: BotStyle): BotMove {
-	const lay = ({ move, args, cells }: PathPlan): BotMove => ({ move, args: [...args, mascotSpot(previewPark(me, { cells }))] });
+	const lay = ({ move, args, cells }: PathPlan): BotMove => ({ move, args: [...args, bestWalk(previewPark(me, { cells }))] });
 	if (!me.paths.length) return lay(pathPlans(G, me, rand)[0]);
 
 	const weeksLeft = CONFIG.weeks - me.week;
@@ -220,8 +220,8 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 
 	// Fill the line first when there are seats standing empty.
 	const best = pickGuests(me, G.town, 1)[0];
-	const advertise: BotMove = { move: 'advertise', args: [best, mascotSpot(me)] };
-	const job = isWinter(G) || !G.seasonJobs.length || (me as { noJobs?: boolean }).noJobs ? null : bestJob(G, me);
+	const advertise: BotMove = { move: 'advertise', args: [best, bestWalk(me)] };
+	const job = bestJob(G, me);
 	if (best && countGuests(me.line) < Math.min(CONFIG.lineLimit, openSeats(me)) && ok(advertise)) return advertise;
 
 	// The map's special rule pays best early, once there's a ride to earn with.
@@ -254,7 +254,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	}
 	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
 	options.sort((a, b) => b.score - a.score);
-	if (options.length) return freeSquares(G, me, options[0].m, rand);
+	if (options.length) return options[0].m;
 	// In winter there's no time to open up new ground.
 	if (isWinter(G)) return winterDecision(G, me) ?? { move: 'rest', args: [] };
 	// Something affordable or waiting has nowhere to go: extend the path.
@@ -286,41 +286,14 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	return { move: 'rest', args: [] };
 }
 
-const tipsAt = (p: PlayerState, at: Cell | undefined) => (CONFIG.mascotTip ? ridesBeside(p, at).filter((r) => !p.visited?.includes(r.uid)).length * CONFIG.mascotTip : 0);
-
-/** Where the mascot does most good: beside the most open rides. */
-function mascotSpot(p: PlayerState): Cell | undefined {
-	return mascotReach(p, CONFIG.mascotSteps)
-		.map((c) => ({ c, tips: tipsAt(p, c), beside: ridesBeside(p, c).length }))
-		.sort((a, b) => b.tips - a.tips || b.beside - a.beside)[0]?.c;
-}
-
-/** Free squares to lay along with a ride: whatever opens up most ground. */
-function freeSquares(G: ParkState, p: PlayerState, m: BotMove, rand: () => number): BotMove {
-	const [ride, pl] = m.args as [string, Placement];
-	if (!CONFIG.freePath || RIDES[ride].type === 'Stall') return m;
-	const laid: Cell[] = [];
-	let after = previewPark(p, { ride, cells: placedCells(ride, pl) });
-	for (let i = 0; i < CONFIG.freePath; i++) {
-		const plan = pathPlans(G, after, rand).find((x) => x.move === 'layPaths' && x.cells.length === 1 && x.score > 0.5);
-		if (!plan) break;
-		laid.push(plan.cells[0]);
-		after = previewPark(after, { cells: plan.cells });
-	}
-	return { move: m.move, args: [ride, pl, 0, laid] };
-}
-
 /** The best season job on offer, with its worth in rating points for each week. */
 export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: number } | null {
-	const cash = me.cash ?? 0;
-	const to = mascotSpot(me);
-	const closer = to ? (ridesBeside(me, to).length - ridesBeside(me, me.mascot).length) * DOLLAR * 0.7 * CONFIG.mascotCash + tipsAt(me, to) * DOLLAR : 0;
-	const buys = (money: number) => Math.max(0, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= money && r.weeks <= CONFIG.quarterLength * G.quarter - me.week - 1 && bestSpot(me, r.name)).map((r) => rideValue(G, r.name) - r.cost * DOLLAR));
+	const to = bestWalk(me);
+	const tips = newVisits(me, to).length * CONFIG.mascotTip * DOLLAR;
 	const found: { m: BotMove; score: number }[] = [];
-	for (const { id, by } of G.seasonJobs) {
-		if (by != null) continue;
+	for (const id of G.seasonJobs) {
 		let choice: unknown;
-		let worth = jobCash(me, id, undefined, to) * DOLLAR;
+		let worth = jobCash(me, id) * DOLLAR;
 		const open = me.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall');
 		if (id === 'late') {
 			const r = [...open].sort((a, b) => b.income - a.income)[0];
@@ -331,7 +304,6 @@ export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: num
 			choice = open.find((r) => !me.painted?.includes(r.uid))?.uid;
 			worth = SEASON_JOB.paint / 2;
 		}
-		if (id === 'ground') worth = me.held.some((r) => RIDES[r].weeks > 2 && bestSpot(me, r)) || NEW_RIDES.some((r) => r.weeks > 2 && r.cost <= cash && G.supply[r.name] > 0 && bestSpot(me, r.name)) ? 0.6 : 0.1;
 		if (id === 'radio') {
 			choice = pickGuests(me, G.town, 1)[0];
 			worth = choice && countGuests(me.line) < CONFIG.lineLimit ? (wanted(me, choice as GuestType) > 0 ? 0.8 : 0.3) : 0;
@@ -343,15 +315,9 @@ export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: num
 			choice = { give: give.slice(0, n), take: take.slice(0, n) };
 			worth = n * 0.45;
 		}
-		if (id === 'scrapyard') {
-			choice = [...G.lots].sort((a, b) => rideValue(G, b.ride) - rideValue(G, a.ride))[0]?.ride;
-			worth = cash >= 2 || G.quarter ? 0.6 : 0;
-		}
-		// A loan only pays if it buys something better now.
-		if (id === 'loan') worth = Math.max(0, buys(cash + SEASON_JOB.loan) - buys(cash)) * 0.3 - 0.2;
 		const m = { move: 'seasonJob', args: [id, choice, to] };
 		const weeks = SEASON_JOBS.find((j) => j.id === id)!.weeks;
-		if (checkMove(G, me.id, m.move, m.args) === true) found.push({ m, score: (worth + closer) / weeks });
+		if (checkMove(G, me.id, m.move, m.args) === true) found.push({ m, score: (worth + tips) / weeks });
 	}
 	return found.sort((a, b) => b.score - a.score)[0] ?? null;
 }

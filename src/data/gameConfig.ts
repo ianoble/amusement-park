@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
-	rules: 7,
+	rules: 8,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -73,23 +73,18 @@ export const CONFIG = {
 	walkInRating: 2,
 	wandererRating: 1,
 
-	/** Season jobs face up each season: by player count. */
-	seasonJobs: { 2: 5, 3: 7, 4: 9, 5: 10 } as Record<number, number>,
-	/** Jobs face up when a taken one is replaced from the deck at once. 0 deals `seasonJobs` for the whole season instead. */
-	jobMarket: 3,
+	/** Job cards face up. A taken one is replaced from the deck at once. */
+	jobsShown: 3,
 	/** Most jobs a park can do each season: it keeps the cards until the season ends. */
 	jobsPerSeason: 3,
-	/** Copies of each job card, except the ones that join in summer. */
-	jobCopies: 2,
-	/** Squares a mascot can walk whenever its park does a season job, advertises or lays path. */
+	/** Copies of each job card. Enough that the deck never runs out. */
+	jobCopies: 3,
+	/** Squares a mascot can walk whenever its park does a job, advertises or lays path, except in winter. */
 	mascotSteps: 3,
-	/** What each open ride beside the mascot pays on a preview day, and scores on opening morning. */
-	mascotCash: 0,
 	/** Tip when the mascot stops beside an open ride, once a season for each ride. */
 	mascotTip: 1,
+	/** Scored on opening morning for each ride beside the mascot with a guest on it. */
 	mascotRating: 1,
-	/** Loose path squares that come free with each ride (not stalls). */
-	freePath: 0,
 
 	showsRevealed: 3,
 	showRating: 3,
@@ -319,31 +314,23 @@ export const MAPS: Record<MapId, ParkMap> = {
 // Season jobs: spring, summer and autumn
 // ---------------------------------------------------------------------------
 
-export type SeasonJobId = 'trip' | 'meet' | 'clean' | 'late' | 'paint' | 'ground' | 'radio' | 'balloons' | 'scrapyard' | 'loan';
+export type SeasonJobId = 'trip' | 'clean' | 'late' | 'paint' | 'radio' | 'balloons';
 export interface SeasonJob {
 	id: SeasonJobId;
 	name: string;
 	weeks: number;
 	text: string;
 }
-/** Jobs with something to remember, which join the deck in summer. */
-export const LATER_JOBS: SeasonJobId[] = ['loan', 'ground', 'scrapyard'];
-/** Left out of the job deck: too close to the mascot's tips. */
-export const CUT_JOBS: SeasonJobId[] = ['meet'];
-/** Each can be done once a season, by whoever gets there first. */
+/** They cost weeks, not money. */
 export const SEASON_JOBS: SeasonJob[] = [
 	{ id: 'trip', name: 'School trip', weeks: 1, text: '$1 for each Family guest in your line, up to $4' },
-	{ id: 'meet', name: 'Meet the mascot', weeks: 1, text: 'Move your mascot first. Then $1 for each open ride beside it' },
 	{ id: 'clean', name: 'Clean the paths', weeks: 1, text: '$1 for every 4 path squares in your park, up to $3' },
-	{ id: 'late', name: 'Open late', weeks: 2, text: 'One open ride pays you its income' },
-	{ id: 'paint', name: 'Paint a ride', weeks: 1, text: 'One open ride gains 2 rating. Once for each ride' },
-	{ id: 'ground', name: 'Prepare the ground', weeks: 1, text: 'Your next ride takes 2 weeks less, but at least 1' },
+	{ id: 'late', name: 'Open late', weeks: 2, text: 'Pick an open ride. It pays you its income now' },
+	{ id: 'paint', name: 'Paint a ride', weeks: 1, text: 'Pick an open ride. It gains 2 rating, once for each ride' },
 	{ id: 'radio', name: 'Radio ad', weeks: 1, text: 'Take 1 guest of your choice from the town' },
 	{ id: 'balloons', name: 'Free balloons', weeks: 1, text: 'Swap up to 2 guests in your line with the town' },
-	{ id: 'scrapyard', name: 'Call the scrapyard', weeks: 1, text: 'Pick a ride in the next auction. You win ties for it and pay $3 less' },
-	{ id: 'loan', name: 'Bank loan', weeks: 1, text: '$4 now. Pay back $5 on preview day, or lose 1 rating for each $1 you are short' },
 ];
-export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, groundWeeks: 2, swap: 2, favor: 3, paint: 2, loan: 4, payBack: 5 };
+export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, paint: 2, swap: 2 };
 
 // ---------------------------------------------------------------------------
 // Winter jobs

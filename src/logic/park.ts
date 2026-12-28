@@ -329,6 +329,19 @@ export function ridesBeside(p: PlayerState, at: Cell | undefined): PlacedRide[] 
 	return p.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => edge.has(cellKey(...c))));
 }
 
+/** Open rides beside this square that the mascot hasn't visited this season. */
+export const newVisits = (p: PlayerState, at: Cell | undefined) => ridesBeside(p, at).filter((r) => !p.visited?.includes(r.uid));
+
+/** Where a mascot does best to walk: the most tips, or else closer to the next ones. Stays put if there's nothing left to visit. */
+export function bestWalk(p: PlayerState): Cell | undefined {
+	const reach = mascotReach(p, CONFIG.mascotSteps);
+	const [best] = reach.map((c) => ({ c, n: newVisits(p, c).length })).sort((a, b) => b.n - a.n);
+	if (!best || best.n) return best?.c;
+	const inReach = new Set(reach.map((c) => cellKey(...c)));
+	const goal = mascotReach(p).find((c) => newVisits(p, c).length);
+	return (goal && mascotReach({ ...p, mascot: goal }).find((c) => inReach.has(cellKey(...c)))) ?? p.mascot;
+}
+
 /** What the park would look like with extra pieces finished (for previews and the bot). */
 export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[]; demolish?: boolean }): PlayerState {
 	const copy: PlayerState = {

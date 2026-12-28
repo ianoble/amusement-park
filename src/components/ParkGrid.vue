@@ -3,10 +3,10 @@ import { computed } from 'vue';
 import { CONFIG, RIDES, type Circle } from '../data/gameConfig';
 import { cellKey, connectedPaths, ferryRuns, landmarkAt, lockedRows, mapOf } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
-import { TYPE_HEX } from './theme';
+import { mascotOf, TYPE_HEX } from './theme';
 
 /** One player's park. With `interactive`, squares report hover and clicks for placement. */
-const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string }>();
+const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string; /** Squares the mascot can walk to, and where it will. */ reach?: Cell[]; walkTo?: Cell }>();
 const emit = defineEmits<{ hover: [r: number, c: number]; pick: [r: number, c: number] }>();
 
 const { gridRows: ROWS, gridCols: COLS } = CONFIG;
@@ -171,6 +171,15 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 		</g>
 
 		<text v-if="locked" :x="lockedLabel" :y="locked - 0.12" text-anchor="end" font-size="0.3" fill="#94a3b8" pointer-events="none">Locked</text>
+
+		<g v-if="walkTo" pointer-events="none">
+			<circle v-for="[r, c] in reach" :key="`w${r},${c}`" :cx="c + 0.5" :cy="r + 0.5" r="0.12" fill="#7c5a26" opacity="0.7" />
+			<circle :cx="walkTo[1] + 0.5" :cy="walkTo[0] + 0.5" r="0.4" fill="none" stroke="#be123c" stroke-width="0.09" stroke-dasharray="0.18 0.12" />
+		</g>
+		<g v-if="player.mascot" pointer-events="none">
+			<circle :cx="player.mascot[1] + 0.5" :cy="player.mascot[0] + 0.5" r="0.38" fill="#fff" stroke="#0b1220" stroke-width="0.06" />
+			<text :x="player.mascot[1] + 0.5" :y="player.mascot[0] + 0.68" text-anchor="middle" font-size="0.5" role="img" :aria-label="`Mascot: ${mascotOf(player.id).name}`">{{ mascotOf(player.id).icon }}</text>
+		</g>
 
 		<g v-if="ghost?.length" pointer-events="none">
 			<rect v-for="[r, c] in ghost" :key="`g${r},${c}`" :x="c + 0.03" :y="r + 0.03" width="0.94" height="0.94" rx="0.08" :fill="ghostOk ? ghostColor : '#7f1d1d'" opacity="0.75" />

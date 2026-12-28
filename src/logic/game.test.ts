@@ -532,8 +532,8 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 5, decorate: 2, morning: 4, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([14, 5 + 1 + 3]);
+		expect(g.p(a).score).toEqual({ start: 5, decorate: 2, morning: 4, mascot: 2, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([16, 5 + 1 + 1 + 3]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {

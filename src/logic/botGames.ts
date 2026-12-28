@@ -13,6 +13,12 @@ export function playBotGame(seed: string, numPlayers = 2, maps = false): ParkSta
 		const s = g.cur();
 		const d = botDecision(stripSecrets(g.G(), s) as ParkState, s)!;
 		expect(g.act(s, d.move, ...d.args), `${d.move} ${JSON.stringify(d.args)}`).toBe(true);
+		if (g.G().stage === 'play' && g.G().quarter < 4) {
+			const { seasonJobs, jobDeck } = g.G();
+			expect(seasonJobs).toHaveLength(3);
+			// A repeat only when no other kind is left.
+			if (new Set(seasonJobs).size < 3) expect(jobDeck.every((id) => seasonJobs.includes(id))).toBe(true);
+		}
 		for (const p of Object.values(g.G().players)) {
 			expect(p.cash).toBeGreaterThanOrEqual(0);
 			expect(Math.min(...Object.values(p.line))).toBeGreaterThanOrEqual(0);

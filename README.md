@@ -19,7 +19,7 @@ In the lobby, "Fill with Bots" adds bot opponents, each with its own building st
 
 ## Rules
 
-The game follows the rulebook, draft 7 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 8 (52 weeks). `CONFIG.rules` holds the draft number: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
 Five more maps are optional (City Block, Two Gates, Hillside, Lakeside and Old Fairground), each rated 1 to 4 for complexity: turn on "Choose park maps" when creating a game. The last player in turn order picks first, and there is only one of each map except the standard one. Maps live in `MAPS` in `gameConfig.ts`.
 

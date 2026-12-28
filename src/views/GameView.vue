@@ -5,11 +5,11 @@ import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '..
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
-import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
+import { bestWalk, blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, mascotReach, newCircles, newVisits, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
+import { PLAYER_COLORS, type Cell, type ParkState, type Placement, type PlayerState } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
-import { PLAYER_HEX, TYPE_HEX } from '../components/theme';
+import { mascotOf, PLAYER_HEX, TYPE_HEX } from '../components/theme';
 import ParkGrid from '../components/ParkGrid.vue';
 import RideShape from '../components/RideShape.vue';
 import RideStats from '../components/RideStats.vue';
@@ -22,6 +22,7 @@ import ReturnPanel from '../components/ReturnPanel.vue';
 import GateOpening from '../components/GateOpening.vue';
 import MorningPanel from '../components/MorningPanel.vue';
 import OpeningScores from '../components/OpeningScores.vue';
+import SeasonJobs from '../components/SeasonJobs.vue';
 import WinterJobs from '../components/WinterJobs.vue';
 import OpeningPanel from '../components/OpeningPanel.vue';
 import GameOverPanel from '../components/GameOverPanel.vue';
@@ -129,6 +130,21 @@ const preview = computed(() => previewDay(me.value).total);
 const myVision = computed(() => VISIONS.find((v) => v.name === me.value.vision));
 const carried = computed(() => me.value.rides.find((o) => o.uid === me.value.carry?.uid));
 watch(() => me.value?.carry?.uid, () => (overtime.value = 0));
+// ---- Mascot ----
+/** Where the player wants the mascot to walk, if not the suggested square. */
+const walkPick = ref<Cell | null>(null);
+/** The square it walks to after an action, in the park as it will be by then. */
+function walkIn(park: PlayerState): Cell | undefined {
+	const [r, c] = walkPick.value ?? [];
+	return mascotReach(park, CONFIG.mascotSteps).find((x) => x[0] === r && x[1] === c) ?? bestWalk(park);
+}
+const canWalk = computed(() => myTurn.value && !isWinter(G.value) && !!me.value.mascot);
+const walkTo = computed(() => (canWalk.value ? walkIn(pathAfter.value ?? me.value) : undefined));
+const walkTips = computed(() => (walkTo.value ? newVisits(pathAfter.value ?? me.value, walkTo.value) : []));
+/** The park once the path being placed is down. */
+const pathAfter = computed(() => ((mode.value?.kind === 'path' || mode.value?.kind === 'piece') && pending.value?.cells.length && verdict.value === true ? previewPark(me.value, { cells: pending.value.cells }) : null));
+watch([() => me.value?.week, () => me.value?.mascot?.join()], () => (walkPick.value = null));
+
 // A finished move, or losing the turn, ends whatever was being placed.
 watch([myTurn, () => me.value?.week, () => me.value?.paths.length], cancel);
 
@@ -186,6 +202,10 @@ const replacing = computed(() => (verdict.value === true && mode.value?.kind ===
 const warnings = computed(() => (verdict.value === true && mode.value?.kind === 'ride' && pending.value ? blockWarnings(me.value, { ride: mode.value.ride, cells: pending.value.cells }) : []));
 
 function pick(r: number, c: number) {
+	if (!mode.value) {
+		if (canWalk.value && mascotReach(me.value, CONFIG.mascotSteps).some((x) => x[0] === r && x[1] === c)) walkPick.value = [r, c];
+		return;
+	}
 	if (shape.value) pinned.value = [r, c];
 	else if (mode.value) {
 		const demolishing = mode.value.kind === 'demolish';
@@ -206,7 +226,9 @@ function pick(r: number, c: number) {
 	}
 }
 function confirm() {
-	if (canConfirm.value && pending.value) move(pending.value.name, ...pending.value.args);
+	if (!canConfirm.value || !pending.value) return;
+	const laying = pending.value.name === 'layPaths' || pending.value.name === 'layPiece';
+	move(pending.value.name, ...pending.value.args, ...(laying && !isWinter(G.value) ? [walkIn(previewPark(me.value, { cells: pending.value.cells }))] : []));
 }
 function onKey(e: KeyboardEvent) {
 	if (!mode.value || (e.target as HTMLElement).tagName === 'INPUT') return;
@@ -352,12 +374,15 @@ onUnmounted(() => {
 					</div>
 
 					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300" :class="mode && 'max-lg:hidden'"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
+					<p v-if="canWalk && !mode" class="mb-2 text-xs text-slate-300">{{ mascotOf(playerID).icon }} Do a job, lay path or advertise, and your {{ mascotOf(playerID).name.toLowerCase() }} {{ walkTo && cellKey(...walkTo) !== cellKey(...me.mascot!) ? 'walks to the dashed circle' : 'can walk along your paths' }}<template v-if="walkTips.length">: <strong class="text-emerald-300">${{ walkTips.length * CONFIG.mascotTip }} in tips</strong> from {{ walkTips.map((r) => r.ride).join(' and ') }}</template>. Tap a dot to choose where.</p>
 					<ParkGrid
 						v-if="!choosingMaps"
 						class="mx-auto w-full max-w-[min(100%,68vh)]"
 						label="Your park"
 						:player="me"
-						:interactive="!!mode"
+						:interactive="!!mode || canWalk"
+						:reach="mode ? undefined : mascotReach(me, CONFIG.mascotSteps)"
+						:walk-to="mode && !pathAfter ? undefined : walkTo"
 						:ghost="pending?.cells"
 						:ghost-ok="verdict === true"
 						:ghost-color="mode?.kind === 'ride' ? TYPE_HEX[RIDES[mode.ride].type] : mode?.kind === 'demolish' ? '#ef4444' : '#d6c39a'"
@@ -376,6 +401,7 @@ onUnmounted(() => {
 							<span class="text-sm">Seats {{ openSeats(o) }}</span>
 							<span v-if="G.stage !== 'over'" class="text-sm">Line {{ countGuests(o.line) }} <GuestDots :guests="listGuests(o.line)" :size="16" /></span>
 							<span v-if="o.jobs.length" class="text-xs text-slate-400">{{ o.jobs.length }} winter job{{ o.jobs.length === 1 ? '' : 's' }}</span>
+							<span v-if="o.jobCards?.length" class="text-xs text-slate-400">{{ o.jobCards.length }} of {{ CONFIG.jobsPerSeason }} jobs</span>
 							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
 							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
 						</div>
@@ -386,8 +412,9 @@ onUnmounted(() => {
 				</div>
 
 				<aside class="space-y-4">
-					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(!mode && (myTurn || isWinter(G)) ? (['park', 'build'] as const) : (['build'] as const)))]">
+					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(!mode ? (['park', 'build'] as const) : (['build'] as const)))]">
 						<h2 class="text-sm font-semibold text-slate-300 max-lg:hidden">{{ myTurn ? 'Take an action' : 'New rides' }}</h2>
+						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" :walk-to="walkTo" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
@@ -421,7 +448,7 @@ onUnmounted(() => {
 								<template v-else>
 									<span class="text-xs text-slate-400">{{ CONFIG.advertiseWeeks }} wk<span class="max-lg:hidden">. Pick a guest from the town, and draw 1 from the bag</span></span>
 									<div class="mt-1 flex flex-wrap gap-1">
-										<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white disabled:opacity-40" :aria-label="`Advertise for ${t}`" :disabled="checkMove(G, playerID, 'advertise', [t]) !== true" @click="move('advertise', t)"><GuestDots :guests="[t]" :size="26" /></button>
+										<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white disabled:opacity-40" :aria-label="`Advertise for ${t}`" :disabled="checkMove(G, playerID, 'advertise', [t]) !== true" @click="move('advertise', t, walkTo)"><GuestDots :guests="[t]" :size="26" /></button>
 									</div>
 								</template>
 							</div>
