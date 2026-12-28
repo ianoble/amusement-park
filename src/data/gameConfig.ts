@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** Which rulebook draft this is. Matches started under other rules can't be continued. */
-	rules: 8,
+	rules: 9,
 
 	/** On the standard map. */
 	startingCash: 12,

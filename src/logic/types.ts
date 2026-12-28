@@ -166,6 +166,8 @@ export interface ParkState extends BaseGameState {
 	rules: number;
 	players: Record<string, PlayerState>;
 	firstPlayer: string;
+	/** Who has done one action this turn and may do a second, and which one they can't repeat. */
+	acted?: { seat: string; action: string } | null;
 	/** Everyone picks a map along with their vision. */
 	chooseMaps?: boolean;
 	/** Whether the Scrap Dealer bids. */

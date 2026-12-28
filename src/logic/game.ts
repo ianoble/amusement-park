@@ -45,6 +45,12 @@ function nextOnCalendar(G: ParkState): string | null {
 	return waiting[0]?.id ?? null;
 }
 
+/** Moves that are the same action in the rulebook. Only one of each per turn. */
+const SAME_ACTION: Record<string, string> = { install: 'build', layPiece: 'layPaths' };
+export const actionOf = (move: string) => SAME_ACTION[move] ?? move;
+/** This player has done one action this turn, and may do a different one. */
+export const secondAction = (G: ParkState, seat: string) => G.stage === 'play' && G.acted?.seat === seat;
+
 /** Whoever picks a map next: the last player in turn order goes first. Null once everyone has one. */
 export function mapPicker(G: ParkState): string | null {
 	if (!G.chooseMaps) return null;
@@ -64,7 +70,7 @@ export function actors(G: ParkState): string[] {
 			return picker ? [picker] : undecided((p) => p.vision != null);
 		}
 		case 'play': {
-			const next = Object.values(G.players).find(overLimit)?.id ?? nextOnCalendar(G);
+			const next = Object.values(G.players).find(overLimit)?.id ?? G.acted?.seat ?? nextOnCalendar(G);
 			return next == null ? [] : [next];
 		}
 		case 'auction':
@@ -136,6 +142,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		if (G.stage !== 'play') return 'You can only do that during a season';
 		if (overLimit(me)) return `Your line holds ${CONFIG.lineLimit} guests. Put some back first`;
 		if (me.carry && name !== 'finishBuild') return 'Finish your unfinished ride first';
+		if (secondAction(G, seat) && G.acted!.action === actionOf(name)) return 'Already done this turn';
 	}
 	switch (name) {
 		case 'build': {
@@ -179,6 +186,8 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		}
 		case 'rest':
 			return true;
+		case 'pass':
+			return secondAction(G, seat) && !overLimit(me) ? true : 'You have to do an action first';
 		case 'advertise':
 			if (isWinter(G)) return "You can't advertise in winter";
 			if (me.week + CONFIG.advertiseWeeks > quarterLine(G)) return 'That runs past the end of the season';
@@ -363,8 +372,15 @@ function logOpenings(G: ParkState, p: PlayerState, wasOpen: Set<string>, skip?: 
 	for (const r of p.rides) if (r.open && !wasOpen.has(r.uid) && r.uid !== skip) log(G, p.id, `opened ${r.ride}`);
 }
 
-/** After any play action: carry on with the calendar, or resolve the quarter. */
-function afterAction(c: MoveCtx) {
+/**
+ * After any play action: a second one, carry on with the calendar, or resolve the quarter.
+ * A player who is still furthest back would go again anyway, so that's simply a new turn.
+ */
+function afterAction(c: MoveCtx, action?: string) {
+	if (action) {
+		const more = !c.G.acted && c.G.players[c.playerID].lineOrder == null && nextOnCalendar(c.G) !== c.playerID;
+		c.G.acted = more ? { seat: c.playerID, action: actionOf(action) } : null;
+	}
 	// A line that's too long is settled before anything else.
 	if (!Object.values(c.G.players).some(overLimit) && nextOnCalendar(c.G) == null) endQuarter(c);
 	passControl(c);
@@ -738,7 +754,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		log(c.G, p.id, `built ${name} for $${def.cost} (${plural(def.weeks, 'week')})`);
 		placeRide(c, name, placement, overtime);
 		record(c.G, 'build', p.id, { ride: name, placement, overtime });
-		afterAction(c);
+		afterAction(c, 'build');
 	},
 	install(c, name: string, placement: Placement, overtime = 0) {
 		const p = c.G.players[c.playerID];
@@ -750,7 +766,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		placeRide(c, name, placement, overtime);
 		for (const r of p.rides) if (!r.open && wasOpen.some((o) => o.uid === r.uid)) log(c.G, p.id, `closed ${r.ride}, which lost its path to the gate`);
 		record(c.G, 'install', p.id, { ride: name, placement, overtime, ...(old ? { replaced: old.ride } : {}) });
-		afterAction(c);
+		afterAction(c, 'install');
 	},
 	finishBuild(c, overtime = 0) {
 		const p = c.G.players[c.playerID];
@@ -763,7 +779,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 	layPaths(c, cells: Cell[], mascotTo?: Cell) {
 		layPath(c, cells, `laid ${plural(cells.length, 'loose path square')}`, mascotTo);
 		record(c.G, 'layPaths', c.playerID, { cells });
-		afterAction(c);
+		afterAction(c, 'layPaths');
 	},
 	layPiece(c, piece: string, placement: Placement, mascotTo?: Cell) {
 		const { G } = c;
@@ -775,7 +791,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		layPath(c, cells, `laid a ${piece} path piece`, mascotTo);
 		refreshPathShop(G);
 		record(G, 'layPiece', c.playerID, { piece, cells, shop: [...G.pathShop] });
-		afterAction(c);
+		afterAction(c, 'layPiece');
 	},
 	demolish(c, cells: Cell[]) {
 		const { G } = c;
@@ -788,7 +804,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		log(G, p.id, `demolished ${stall ? `a ${stall}` : piece ? `a ${piece} path piece` : plural(cells.length, 'loose path square')}`);
 		for (const r of p.rides) if (!r.open && wasOpen.includes(r.uid)) log(G, p.id, `closed ${r.ride}, which lost its path to the gate`);
 		record(G, 'demolish', p.id, { cells, ...(stall ? { stall } : {}) });
-		afterAction(c);
+		afterAction(c, 'demolish');
 	},
 	restoreOldRide(c) {
 		const { G } = c;
@@ -799,7 +815,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		advance(G, p, OLD_RIDE.restoreWeeks);
 		log(G, p.id, `restored the ${OLD_RIDE.worn} for $${OLD_RIDE.restoreCost}`);
 		record(G, 'restoreOldRide', p.id);
-		afterAction(c);
+		afterAction(c, 'restoreOldRide');
 	},
 	tearDownOldRide(c) {
 		const { G } = c;
@@ -809,7 +825,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		advance(G, p, OLD_RIDE.tearDownWeeks);
 		log(G, p.id, `tore down the ${OLD_RIDE.worn}`);
 		record(G, 'tearDownOldRide', p.id);
-		afterAction(c);
+		afterAction(c, 'tearDownOldRide');
 	},
 	rest(c) {
 		const { G } = c;
@@ -820,7 +836,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		advance(G, p, weeks);
 		log(G, p.id, `rested for ${plural(weeks, 'week')}${earned ? `, earning $${earned}` : ''}`);
 		record(G, 'rest', p.id, { weeks });
-		afterAction(c);
+		afterAction(c, 'rest');
 	},
 	advertise(c, pick: GuestType, mascotTo?: Cell) {
 		const { G } = c;
@@ -833,7 +849,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		log(G, p.id, `advertised: ${pick} from the town${drawn.length ? ` and ${drawn[0]} from the bag` : ''}`);
 		walk(G, p, mascotTo);
 		record(G, 'advertise', p.id, { pick, drawn });
-		afterAction(c);
+		afterAction(c, 'advertise');
 	},
 	returnGuests(c, back: GuestType[]) {
 		const { G } = c;
@@ -875,7 +891,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		log(G, p.id, `did a job: ${job.name}${ride ? ` on ${ride.ride}` : swap ? `: ${guestText(swap.take)}` : ''}${cash ? ` for $${cash}` : ''}`);
 		walk(G, p, mascotTo);
 		record(G, 'seasonJob', p.id, { job: id, choice, cash });
-		afterAction(c);
+		afterAction(c, 'seasonJob');
 	},
 	winterJob(c, id: JobId, choice?: string | GuestType[]) {
 		const { G } = c;
@@ -904,7 +920,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		advance(G, p, job.weeks);
 		log(G, p.id, `did a winter job: ${job.name}${detail}`);
 		record(G, 'winterJob', p.id, { job: id, choice });
-		afterAction(c);
+		afterAction(c, 'winterJob');
 	},
 	chooseMap(c, map: MapId) {
 		const { G } = c;
@@ -948,6 +964,11 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		advance(G, p, CONFIG.unlockRowWeeks);
 		log(G, p.id, `cleared a back row for $${CONFIG.unlockRowCost}`);
 		record(G, 'unlockRow', p.id, { left: p.lockedRows });
+		afterAction(c, 'unlockRow');
+	},
+	pass(c) {
+		c.G.acted = null;
+		record(c.G, 'pass', c.playerID);
 		afterAction(c);
 	},
 	nominate(c, index: number) {

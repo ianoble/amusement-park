@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { RIDES } from '../data/gameConfig';
 import { botDecision } from './bot';
-import { ranking, stripSecrets } from './game';
+import { actionOf, ranking, stripSecrets } from './game';
 import { landmarkAt } from './park';
 import { newGame } from './testUtils';
 import type { ParkState } from './types';
@@ -11,8 +11,10 @@ export function playBotGame(seed: string, numPlayers = 2, maps = false): ParkSta
 	const g = newGame(seed, numPlayers, true, maps);
 	for (let n = 0; n < 500 && g.G().stage !== 'over'; n++) {
 		const s = g.cur();
+		const acted = g.G().acted;
 		const d = botDecision(stripSecrets(g.G(), s) as ParkState, s)!;
 		expect(g.act(s, d.move, ...d.args), `${d.move} ${JSON.stringify(d.args)}`).toBe(true);
+		if (acted) expect(acted.seat !== s || actionOf(d.move) !== acted.action || d.move === 'returnGuests').toBe(true);
 		if (g.G().stage === 'play' && g.G().quarter < 4) {
 			const { seasonJobs, jobDeck } = g.G();
 			expect(seasonJobs).toHaveLength(3);

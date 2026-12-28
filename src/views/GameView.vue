@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, showDef } from '../logic/game';
+import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction, showDef } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
 import { bestWalk, blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, mascotReach, newCircles, newVisits, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
@@ -51,6 +51,10 @@ const myMove = computed(() => acting.value.includes(props.playerID));
 const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value) && !me.value.carry);
 /** Bots are only marked by the name the lobby gives them. */
 const botStyle = (s: string) => (/^Bot \d$/.test(nameOf(s)) ? styleOf(G.value, s) : null);
+/** One action done this turn, with a different one still allowed. */
+const second = computed(() => myTurn.value && secondAction(G.value, props.playerID));
+const ACTION_DONE: Record<string, string> = { build: 'built', layPaths: 'laid paths', advertise: 'advertised', unlockRow: 'cleared a row', demolish: 'demolished', seasonJob: 'done a job', winterJob: 'done a winter job', restoreOldRide: 'restored your old ride', tearDownOldRide: 'torn down your old ride' };
+const used = (action: string) => second.value && G.value.acted!.action === action;
 const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
 /** Nobody has a park to show until the maps are chosen. */
@@ -79,6 +83,7 @@ const status = computed(() => {
 		default:
 			if (!myMove.value) return `${waitingFor.value}'s turn.`;
 			if (overLimit(me.value)) return 'Your line is too long.';
+			if (second.value) return 'Your turn: 1 more action?';
 			return me.value.carry ? 'Your turn: finish your ride.' : 'Your turn.';
 	}
 });
@@ -413,21 +418,25 @@ onUnmounted(() => {
 
 				<aside class="space-y-4">
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(!mode ? (['park', 'build'] as const) : (['build'] as const)))]">
-						<h2 class="text-sm font-semibold text-slate-300 max-lg:hidden">{{ myTurn ? 'Take an action' : 'New rides' }}</h2>
+						<h2 class="text-sm font-semibold text-slate-300 max-lg:hidden">{{ second ? 'Your second action' : myTurn ? 'Do 1 or 2 different actions' : 'New rides' }}</h2>
+						<div v-if="second" class="flex items-center gap-3 rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:sticky lg:top-2 lg:z-10" role="status">
+							<p class="flex-1">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
+							<button type="button" class="btn shrink-0 max-lg:hidden" @click="move('pass')">End turn</button>
+						</div>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" :walk-to="walkTo" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
 								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares. No more than {{ CONFIG.maxPathRun }} in a row</span></span>
 								<div class="mt-1 grid grid-cols-4 gap-2">
-									<button v-for="(x, i) in G.pathShop" :key="i" type="button" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
-									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" @click="start({ kind: 'path' })">Loose squares</button>
+									<button v-for="(x, i) in G.pathShop" :key="i" type="button" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
+									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'path' })">Loose squares</button>
 								</div>
 							</div>
 							<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'unlockRow', []) !== true" @click="move('unlockRow')">
 								<strong class="block">Clear a row</strong><span class="text-xs text-slate-400">{{ lockedRows(me) ? `${CONFIG.unlockRowWeeks} wk, $${CONFIG.unlockRowCost}, ${lockedRows(me)} left` : 'All cleared' }}</span>
 							</button>
-							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="!me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
+							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="used('demolish') || !me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
 								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk<span class="max-lg:hidden">, 1 stall, 1 path piece or {{ CONFIG.demolishLoose }} loose squares</span></span>
 							</button>
 							<div v-if="wornRide(me)" class="col-span-3 rounded-lg border border-sky-700 px-3 py-2 text-sm">
@@ -460,7 +469,7 @@ onUnmounted(() => {
 						<div v-if="me.held.length" :class="on('park', 'build')">
 							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to place</h3>
 							<p class="mb-1 text-xs text-slate-400">On empty land, or over 1 of your rides to replace it.</p>
-							<button v-for="(r, i) in me.held" :key="i" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn" @click="start({ kind: 'ride', ride: r, held: true })">
+							<button v-for="(r, i) in me.held" :key="i" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn || used('build')" @click="start({ kind: 'ride', ride: r, held: true })">
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
 							</button>
 						</div>
@@ -471,7 +480,7 @@ onUnmounted(() => {
 								type="button"
 								class="ride-row"
 								:class="mode?.kind === 'ride' && mode.ride === r.name && 'ring-2 ring-amber-300'"
-								:disabled="!myTurn || G.supply[r.name] === 0 || r.cost > (me.cash ?? 0)"
+								:disabled="!myTurn || used('build') || G.supply[r.name] === 0 || r.cost > (me.cash ?? 0)"
 								@click="start({ kind: 'ride', ride: r.name, held: false })"
 							>
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r.name" :cell="6" /></span>
@@ -517,7 +526,10 @@ onUnmounted(() => {
 		</main>
 
 		<nav v-if="loaded && !outdated" class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-700 bg-slate-950 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Game sections">
-			<p class="truncate px-3 pt-1.5 text-center text-sm" :class="myMove ? 'font-semibold text-emerald-300' : 'text-slate-400'" role="status">{{ status }}</p>
+			<div class="flex items-center justify-center gap-3 px-3 pt-1.5">
+				<p class="truncate text-center text-sm" :class="myMove ? 'font-semibold text-emerald-300' : 'text-slate-400'" role="status">{{ status }}</p>
+				<button v-if="second" type="button" class="btn shrink-0" @click="move('pass')">End turn</button>
+			</div>
 			<div class="grid grid-cols-4">
 				<button v-for="(name, id) in TABS" :key="id" type="button" class="flex min-h-12 items-center justify-center gap-1.5 border-t-2 text-sm" :class="tab === id ? 'border-amber-300 font-semibold text-amber-200' : 'border-transparent text-slate-300'" :aria-current="tab === id ? 'page' : undefined" @click="openTab(id)">
 					{{ name }}<span v-if="id === 'park' && myMove && tab !== 'park'" class="size-2 rounded-full bg-emerald-400" aria-label="Waiting for you"></span>

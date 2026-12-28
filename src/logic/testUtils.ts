@@ -24,6 +24,8 @@ export function newGame(seed = 'test', numPlayers = 2, keepSetup = false, maps =
 		// The local client has no setup options of its own.
 		setup: (ctx: Parameters<NonNullable<typeof gameDef.game.setup>>[0]) => gameDef.game.setup!(ctx, { maps }),
 		moves: { ...gameDef.game.moves, tweak: ({ G, events }: { G: ParkState; events: { endTurn: (a: { next: string }) => void } }, fn: (G: ParkState) => void) => {
+				// A new position starts with a new turn.
+				G.acted = null;
 				fn(G);
 				// The change may alter who acts next.
 				if (G.stage === 'play') events.endTurn({ next: actors(G)[0] });

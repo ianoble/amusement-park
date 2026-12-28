@@ -58,12 +58,14 @@ describe('calendar', () => {
 		expect(g.act(b, 'rest')).toBe(false);
 		g.must(a, 'build', 'Teacups', at(7, 5));
 		expect([g.p(a).week, g.p(a).cash]).toEqual([2, 8]);
+		g.must(a, 'pass');
 		g.must(b, 'layPaths', [[9, 4]]);
 		expect(g.cur()).toBe(b);
 		// Tied at week 2: b arrived most recently, so b goes again.
 		g.must(b, 'layPaths', [[8, 4]]);
 		expect(g.cur()).toBe(b);
 		g.must(b, 'layPaths', [[7, 4]]);
+		g.must(b, 'pass');
 		expect(g.cur()).toBe(a);
 	});
 	it('has four seasons of 13 weeks', () => {
@@ -95,6 +97,54 @@ describe('calendar', () => {
 		const last = Object.values(g.G().players).find((p) => p.lineOrder === 2)!.id;
 		g.finishAuction();
 		expect(g.cur()).toBe(last);
+	});
+});
+
+describe('one or two actions', () => {
+	const start = () => {
+		const g = newGame('two');
+		const a = g.cur();
+		return { g, a, b: g.other(a) };
+	};
+	it('a second action has to be a different one', () => {
+		const { g, a, b } = start();
+		expect(g.act(a, 'pass')).toBe(false);
+		g.must(a, 'layPaths', [[9, 4]]);
+		expect(actors(g.G())).toEqual([a]);
+		expect(g.act(b, 'rest')).toBe(false);
+		expect(checkMove(g.G(), a, 'layPaths', [[[8, 4]]])).toMatch(/Already done/);
+		expect(checkMove(g.G(), a, 'layPiece', [g.G().pathShop[0], at(5, 4)])).toMatch(/Already done/);
+		g.must(a, 'build', 'Teacups', at(7, 5));
+		expect([g.p(a).week, g.cur(), g.G().acted]).toEqual([3, b, null]);
+	});
+	it('placing a won ride counts as building', () => {
+		const { g, a } = start();
+		g.tweak((G) => (G.players[a].held = ['Swan Boats']));
+		g.must(a, 'build', 'Arcade', at(8, 5));
+		expect(checkMove(g.G(), a, 'install', ['Swan Boats', at(5, 0)])).toMatch(/Already done/);
+		g.must(a, 'layPaths', [[9, 4]]);
+	});
+	it('someone still furthest back just starts a new turn', () => {
+		const { g, a } = start();
+		g.tweak((G) => (G.players[g.other(a)].week = 6));
+		for (const r of [9, 8, 7]) g.must(a, 'layPaths', [[r, 4]]);
+		expect([g.cur(), g.G().acted]).toEqual([a, null]);
+		expect(g.act(a, 'pass')).toBe(false);
+	});
+	it('reaching the line ends the turn', () => {
+		const { g, a, b } = start();
+		g.tweak((G) => (G.players[a].week = 12));
+		g.tweak((G) => (G.players[b].week = 12));
+		const s = g.cur();
+		g.must(s, 'layPaths', [[9, 4]]);
+		expect([g.p(s).lineOrder, g.cur(), g.G().acted]).toEqual([1, g.other(s), null]);
+	});
+	it('the season can end on a second action', () => {
+		const { g, a, b } = start();
+		g.must(a, 'layPaths', [[9, 4]]);
+		g.must(a, 'rest');
+		g.must(b, 'rest');
+		expect(g.G().stage).toBe('auction');
 	});
 });
 
@@ -169,7 +219,11 @@ describe('actions', () => {
 		expect(g.act(a, 'returnGuests', [])).toBe(false);
 		expect(g.act(a, 'returnGuests', ['Family', 'Family'])).toBe(false);
 		g.must(a, 'returnGuests', ['Family']);
-		expect([countGuests(g.p(a).line), g.G().bag.length, g.cur()]).toEqual([10, bag - 1, b]);
+		// Then there's still a second action, but not the same one.
+		expect([countGuests(g.p(a).line), g.G().bag.length, g.cur()]).toEqual([10, bag - 1, a]);
+		expect(g.act(a, 'advertise', 'Family')).toBe(false);
+		g.must(a, 'pass');
+		expect(g.cur()).toBe(b);
 	});
 	it("advertising can't pass the line or happen in winter", () => {
 		const g = newGame();
@@ -464,7 +518,11 @@ function winterGame(players = 2) {
 		}
 	});
 	// Laying a path refreshes the park and reaches the Log Flume.
-	for (let i = 0; i < players; i++) g.must(g.cur(), 'layPaths', [[5, 3]]);
+	for (let i = 0; i < players; i++) {
+		const s = g.cur();
+		g.must(s, 'layPaths', [[5, 3]]);
+		if (g.G().acted) g.must(s, 'pass');
+	}
 	return g;
 }
 
@@ -700,6 +758,7 @@ describe('choosing maps', () => {
 		const s = g.cur();
 		g.must(s, 'restoreOldRide');
 		expect(g.p(s)).toMatchObject({ cash: 1, week: 2, rating: 3 });
+		g.must(s, 'pass');
 		expect(checkMove(g.G(), g.other(s), 'restoreOldRide', [])).toBe(true);
 		g.must(g.other(s), 'rest');
 		expect(g.act(s, 'restoreOldRide')).toBe(false);
@@ -721,6 +780,7 @@ describe('choosing maps', () => {
 		const s = g.cur();
 		g.must(s, 'tearDownOldRide');
 		expect(g.p(s)).toMatchObject({ cash: 6, week: 1, rides: [] });
+		g.must(s, 'pass');
 		g.must(g.other(s), 'rest');
 		g.must(s, 'build', 'Teacups', { row: 5, col: 4, rotation: 0, flipped: false });
 		expect(g.p(s).cash).toBe(7);

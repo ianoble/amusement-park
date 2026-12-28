@@ -555,7 +555,7 @@ onUnmounted(stopPolling);
 		<!-- Header -->
 		<header class="border-b border-slate-800">
 			<div class="max-w-5xl mx-auto px-6 py-8">
-				<div class="flex items-start justify-between">
+				<div class="flex flex-wrap items-start justify-between gap-4">
 					<div>
 						<h1 class="text-4xl font-bold tracking-tight">{{ gameDef.displayName }}</h1>
 						<p class="mt-2 text-slate-400">{{ gameDef.description }}</p>

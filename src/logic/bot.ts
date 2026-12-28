@@ -1,6 +1,6 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
 import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type MapId } from '../data/gameConfig';
-import { actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, wanderTargets } from './game';
+import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
@@ -351,6 +351,11 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 		if (overLimit(me)) return { move: 'returnGuests', args: [pickGuests(me, GUEST_TYPES.flatMap((t) => Array<GuestType>(me.line[t]).fill(t)), overLimit(me), false)] };
 		if (me.carry) return { move: 'finishBuild', args: [0] };
 		const m = playDecision(G, me, rand, style);
+		if (secondAction(G, seat) && !ok(m)) {
+			// It wants to do the same again, so fit in a job or wait for the next turn.
+			const job = isWinter(G) || actionOf(m.move) === 'seasonJob' ? null : bestJob(G, me);
+			return job && job.score >= JOB_WORTH ? job.m : { move: 'pass', args: [] };
+		}
 		return ok(m) ? m : { move: 'rest', args: [] };
 	}
 	if (G.stage === 'auction' && G.auction) {
