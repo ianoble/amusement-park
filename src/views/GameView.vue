@@ -74,7 +74,7 @@ const status = computed(() => {
 			return myMove.value ? 'Grand Opening: bid on the shows.' : `Grand Opening: waiting for ${waitingFor.value}.`;
 		case 'auction':
 			if (!myMove.value) return `Auction: waiting for ${waitingFor.value}.`;
-			return G.value.auction?.lot == null ? 'Auction: choose a ride to sell.' : 'Auction: make your bid.';
+			return G.value.auction?.lot == null ? 'Auction: choose the next ride.' : 'Auction: make your bid.';
 		default:
 			if (!myMove.value) return `${waitingFor.value}'s turn.`;
 			if (overLimit(me.value)) return 'Your line is too long.';

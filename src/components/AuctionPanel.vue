@@ -30,7 +30,7 @@ watch(
 const problem = computed(() => checkMove(props.G, props.me, 'bid', [amount.value]));
 
 const heading = computed(() => {
-	if (!lot.value) return nominating.value ? 'Choose a ride to sell' : `${props.nameOf(auction.value.nominator)} is choosing a ride to sell`;
+	if (!lot.value) return nominating.value ? 'Choose the next ride to auction' : `${props.nameOf(auction.value.nominator)} is choosing the next ride to auction`;
 	return `Bidding on ${lot.value.ride}`;
 });
 </script>
@@ -62,7 +62,7 @@ const heading = computed(() => {
 					:disabled="checkMove(G, me, 'nominate', [i]) !== true"
 					@click="emit('act', 'nominate', i)"
 				>
-					Sell this
+					Auction this
 				</button>
 			</li>
 		</ul>
