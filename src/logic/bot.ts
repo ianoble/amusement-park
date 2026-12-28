@@ -311,7 +311,7 @@ function freeSquares(G: ParkState, p: PlayerState, m: BotMove, rand: () => numbe
 }
 
 /** The best season job on offer, with its worth in rating points for each week. */
-function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: number } | null {
+export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: number } | null {
 	const cash = me.cash ?? 0;
 	const to = mascotSpot(me);
 	const closer = to ? (ridesBeside(me, to).length - ridesBeside(me, me.mascot).length) * DOLLAR * 0.7 * CONFIG.mascotCash + tipsAt(me, to) * DOLLAR : 0;

@@ -1,7 +1,7 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, POSTER_GUESTS, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId, type SeasonJobId } from '../data/gameConfig';
+import { CONFIG, CUT_JOBS, LATER_JOBS, DECORATE_RATING, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, POSTER_GUESTS, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, TICKET_CASH, USED_RIDES, VISIONS, type GuestType, type JobId, type MapId, type SeasonJobId } from '../data/gameConfig';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, mascotReach, newCircles, openRides, overlappedRides, pieceCells, placedCells, previewPark, refreshPark, ridesBeside, startPark, wornRide } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
@@ -201,6 +201,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			const spot = G.seasonJobs.find((j) => j.id === args[0]);
 			const job = SEASON_JOBS.find((j) => j.id === args[0]);
 			if (!spot || !job) return 'That job is not on offer';
+			if (CONFIG.jobMarket && (me.jobCards?.length ?? 0) >= CONFIG.jobsPerSeason) return `You've done ${CONFIG.jobsPerSeason} jobs this season`;
 			if (spot.by != null) return 'That job is taken until next season';
 			if (me.week + job.weeks > quarterLine(G)) return 'That runs past the end of the season';
 			const can = walks(args[2]);
@@ -434,6 +435,14 @@ function startNextQuarter(c: MoveCtx) {
 
 /** New season jobs. Winter has its own list. */
 function dealSeasonJobs(G: ParkState, random: Random) {
+	if (CONFIG.jobMarket && !isWinter(G)) {
+		// A fresh set each season, from every card in play.
+		const simple = SEASON_JOBS.map((j) => j.id).filter((id) => !CUT_JOBS.includes(id) && !LATER_JOBS.includes(id));
+		G.jobDeck = random.Shuffle([...Array.from({ length: CONFIG.jobCopies }, () => simple).flat(), ...(G.quarter > 1 ? LATER_JOBS : [])]);
+		for (const p of Object.values(G.players)) p.jobCards = [];
+		G.seasonJobs = G.jobDeck.splice(-CONFIG.jobMarket).map((id) => ({ id, by: null }));
+		return;
+	}
 	G.seasonJobs = isWinter(G) ? [] : random.Shuffle(SEASON_JOBS.map((j) => j.id)).slice(0, CONFIG.seasonJobs[seats(G).length]).map((id) => ({ id, by: null }));
 }
 
@@ -874,7 +883,12 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const { G } = c;
 		const p = G.players[c.playerID];
 		const job = SEASON_JOBS.find((j) => j.id === id)!;
-		G.seasonJobs.find((j) => j.id === id)!.by = p.id;
+		const slot = G.seasonJobs.find((j) => j.id === id)!;
+		if (CONFIG.jobMarket) {
+			const next = G.jobDeck.pop();
+			G.seasonJobs.splice(G.seasonJobs.indexOf(slot), 1, ...(next ? [{ id: next, by: null }] : []));
+			(p.jobCards ??= []).push(id);
+		} else slot.by = p.id;
 		walk(G, p, mascotTo);
 		const ride = p.rides.find((r) => r.uid === choice);
 		const cash = jobCash(p, id, ride?.uid);
@@ -1078,6 +1092,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 		previews: {},
 		wanderer: null,
 		seasonJobs: [],
+		jobDeck: [],
 		shows: random.Shuffle(SHOWS.map((s) => s.name)).slice(0, CONFIG.showsRevealed),
 		showBids: {},
 		showResults: [],
@@ -1132,6 +1147,7 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 		usedDeck: [],
 		pathPile: [],
 		dealerDeck: [],
+		jobDeck: [],
 		bag: [],
 		bagLeft: G.bag.length,
 		auction: G.auction && { ...G.auction, bids: hideBids(G.auction.bids) },

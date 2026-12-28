@@ -74,6 +74,8 @@ export interface PlayerState {
 	mascot?: Cell;
 	/** Rides (by uid) its mascot has visited this season. */
 	visited?: string[];
+	/** Job cards done this season. */
+	jobCards?: SeasonJobId[];
 	/** Ready to take weeks off its next ride. */
 	prepared?: boolean;
 	/** Owes the bank on the next preview day. */
@@ -201,6 +203,8 @@ export interface ParkState extends BaseGameState {
 	previews: Record<string, PreviewResult>;
 	/** Whose waiting guest leaves next, while they have a choice of parks. */
 	wanderer: string | null;
+	/** Job cards face down (next one last). */
+	jobDeck: SeasonJobId[];
 	/** Season jobs face up, and who has done each. */
 	seasonJobs: { id: SeasonJobId; by: string | null }[];
 	shows: string[];

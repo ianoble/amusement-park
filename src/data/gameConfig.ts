@@ -75,6 +75,12 @@ export const CONFIG = {
 
 	/** Season jobs face up each season: by player count. */
 	seasonJobs: { 2: 5, 3: 7, 4: 9, 5: 10 } as Record<number, number>,
+	/** Jobs face up when a taken one is replaced from the deck at once. 0 deals `seasonJobs` for the whole season instead. */
+	jobMarket: 3,
+	/** Most jobs a park can do each season: it keeps the cards until the season ends. */
+	jobsPerSeason: 3,
+	/** Copies of each job card, except the ones that join in summer. */
+	jobCopies: 2,
 	/** Squares a mascot can walk whenever its park does a season job, advertises or lays path. */
 	mascotSteps: 3,
 	/** What each open ride beside the mascot pays on a preview day, and scores on opening morning. */
@@ -83,7 +89,7 @@ export const CONFIG = {
 	mascotTip: 1,
 	mascotRating: 1,
 	/** Loose path squares that come free with each ride (not stalls). */
-	freePath: 1,
+	freePath: 0,
 
 	showsRevealed: 3,
 	showRating: 3,
@@ -320,6 +326,10 @@ export interface SeasonJob {
 	weeks: number;
 	text: string;
 }
+/** Jobs with something to remember, which join the deck in summer. */
+export const LATER_JOBS: SeasonJobId[] = ['loan', 'ground', 'scrapyard'];
+/** Left out of the job deck: too close to the mascot's tips. */
+export const CUT_JOBS: SeasonJobId[] = ['meet'];
 /** Each can be done once a season, by whoever gets there first. */
 export const SEASON_JOBS: SeasonJob[] = [
 	{ id: 'trip', name: 'School trip', weeks: 1, text: '$1 for each Family guest in your line, up to $4' },
