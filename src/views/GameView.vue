@@ -32,7 +32,7 @@ const props = defineProps<{ matchID: string; playerID: string }>();
 const { isConnected, reconnecting, connect, disconnect, state, move } = useGame<ParkState>();
 const { nameOf, seats } = useMatchPlayers(toRef(props, 'matchID'));
 useBotPlayers(toRef(props, 'matchID'), toRef(props, 'playerID'));
-const { requestPermission, permission, supported } = useTurnNotifications({ displayName: gameDef.displayName, body: "It's your turn in Amusement Park." });
+const { requestPermission, permission, supported } = useTurnNotifications({ displayName: gameDef.displayName, body: "It's your turn in Turnstile." });
 
 const loaded = computed(() => !!state.value?.players && props.playerID in state.value.players);
 const G = computed(() => state.value as ParkState);
@@ -264,7 +264,7 @@ function downloadLog() {
 	const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 	const a = document.createElement('a');
 	a.href = url;
-	a.download = `amusement-park-${props.matchID}.json`;
+	a.download = `turnstile-${props.matchID}.json`;
 	a.click();
 	URL.revokeObjectURL(url);
 }

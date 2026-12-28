@@ -1,6 +1,6 @@
-# Amusement Park (online playtest)
+# Turnstile (online playtest)
 
-A 2 to 4 player prototype (5 is experimental) built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. Server game id: `amusement-park`.
+An amusement park board game: a 2 to 4 player prototype (5 is experimental) built on [@noble/bg-engine](../noble-bg-engine), set up the same way as Zia. The repo, address and server game id keep the working title, `amusement-park`: changing the id would break running games.
 
 - `src/data/gameConfig.ts`: every tunable number, including all ride data. Change balance here.
 - `src/logic/`: rules, shared by the client and the server bundle. `park.ts` is geometry and ratings, `guests.ts` is seating, preview days and visions, `game.ts` is turns, auctions and the Grand Opening, `bot.ts` is the solo opponent.

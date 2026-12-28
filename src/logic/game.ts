@@ -1175,8 +1175,8 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 export const gameDef = defineGame<ParkState>({
 	game: AmusementParkGame,
 	id: 'amusement-park',
-	displayName: 'Amusement Park',
-	description: 'Build a park in a year, then open the gates. A playtest prototype for 2 to 4 players, or an experimental 5.',
+	displayName: 'Turnstile',
+	description: 'Build an amusement park in a year, then open the gates. A playtest prototype for 2 to 4 players, or an experimental 5.',
 	minPlayers: CONFIG.minPlayers,
 	maxPlayers: CONFIG.maxPlayers,
 	setupOptions: [{ type: 'boolean', id: 'maps', label: 'Choose park maps', description: 'The last player in turn order picks first. Everyone can use the standard map, but there is only one of each other map. Rated 1 to 4 for complexity. Best after a game or two on the standard map.', default: false }],
