@@ -62,6 +62,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 					<div class="flex flex-wrap items-center gap-1">
 						<button v-for="(t, i) in on(r.uid)" :key="i" type="button" :aria-label="`Take ${t} off ${r.ride}`" @click="remove(r.uid, i)"><GuestDots :guests="[t]" :size="28" /></button>
 						<button v-for="i in seatsOn(p, r) - on(r.uid).length" :key="`s${i}`" type="button" :disabled="!next" :aria-label="`Seat a guest on ${r.ride}`" @click="add(r.uid)"><GuestDots :guests="[]" :empty="1" :size="28" /></button>
+						<span v-if="RIDES[r.ride].anyGuest" class="ml-1 text-xs text-sky-300">Any color scores</span>
 						<span v-if="p.staffed === r.uid" class="ml-1 text-xs text-sky-300">Staff: +1 each</span>
 						<span v-if="p.extraSeat === r.uid" class="ml-1 text-xs text-sky-300">Extra seat</span>
 					</div>

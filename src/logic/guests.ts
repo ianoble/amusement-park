@@ -61,7 +61,7 @@ export function previewDay(p: PlayerState): PreviewResult {
 
 /** What one ride scores in the morning. */
 export function morningScore(p: PlayerState, r: PlacedRide, guests: GuestType[], players: number): { rating: number; cash: number } {
-	const own = guests.filter((t) => t === RIDES[r.ride].type).length;
+	const own = guests.filter((t) => RIDES[r.ride].anyGuest || t === RIDES[r.ride].type).length;
 	const full = guests.length === seatsOn(p, r) ? RIDES[r.ride].seats - 1 : 0;
 	return { rating: own + full + (p.staffed === r.uid ? guests.length : 0), cash: (guests.length - own) * CONFIG.wrongColorCash[players] };
 }

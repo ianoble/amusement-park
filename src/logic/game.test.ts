@@ -15,7 +15,7 @@ describe('setup', () => {
 	it('matches the rulebook for 2 players', () => {
 		const G = newGame('s', 2, true).G();
 		expect(Object.values(G.players).map((p) => [p.cash, countGuests(p.line), p.visionsDealt.length])).toEqual([[12, 3, 2], [12, 3, 2]]);
-		expect([G.lots.length, G.usedDeck.length, G.shows.length, G.town.length, G.bag.length]).toEqual([4, 8, 3, 5, 40 - 5 - 6]);
+		expect([G.lots.length, G.usedDeck.length, G.shows.length, G.town.length, G.bag.length]).toEqual([4, 20, 3, 5, 40 - 5 - 6]);
 		expect([G.supply['Steel Coaster'], G.supply.Arcade, G.dealer]).toEqual([2, 3, true]);
 		expect(G.lots.filter((l) => l.hot)).toHaveLength(1);
 	});

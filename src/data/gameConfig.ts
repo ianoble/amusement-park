@@ -57,8 +57,7 @@ export const CONFIG = {
 	maxPlayers: 5,
 	/** Added to every new ride's `copies`, by player count. */
 	extraRideCopies: { 2: 0, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
-	/** Copies of each used ride, by player count. */
-	usedRideCopies: { 2: 1, 3: 2, 4: 2, 5: 2 } as Record<number, number>,
+	/** Three auctions of these come from the 24 used rides, all different. */
 	lotsPerAuction: { 2: 4, 3: 6, 4: 7, 5: 8 } as Record<number, number>,
 
 	/** The Scrap Dealer only bids in games this small. */
@@ -386,7 +385,17 @@ export interface UsedRide {
 	seats: number;
 	quirk?: string;
 	/** Machine-readable quirks. */
-	beside?: { type?: RideType; ride?: string; rating: number };
+	beside?: { type?: RideType; ride?: string; used?: boolean; rating: number };
+	/** Extra rating beside a tree. */
+	besideTree?: number;
+	/** Extra rating with a tree, or anything finished except path, in the hole in its middle. */
+	middle?: number;
+	/** Can go on the pond, the lake or the fountain, which still count as water. */
+	onWater?: boolean;
+	/** Any guest scores as if on their own color in the morning. Visions still look at colors. */
+	anyGuest?: boolean;
+	/** How many rides this counts as for shows. */
+	showCount?: number;
 	noPath?: boolean;
 	countsAsPath?: boolean;
 	/** Extra rating with a square in the very back row. */
@@ -416,9 +425,21 @@ export const USED_RIDES: UsedRide[] = [
 	{ name: 'Dark Ride', type: 'Family', shape: ['XXXX', 'X...', 'XXXX'], weeks: 2, minBid: 3, income: 3, rating: 2, seats: 2 },
 	{ name: 'Monorail', type: 'Charm', shape: ['XXXXXXXX'], weeks: 2, minBid: 4, income: 1, rating: 5, seats: 1, quirk: 'Counts as path', countsAsPath: true },
 	{ name: 'Observation Tower', type: 'Charm', shape: ['X'], weeks: 2, minBid: 4, income: 1, rating: 4, seats: 1, quirk: '+1 rating in the back row', backRow: 1 },
-	{ name: 'Wave Pool', type: 'Water', shape: ['.XX.', 'XXXX', 'XXXX', 'XXXX'], weeks: 3, minBid: 4, income: 3, rating: 3, seats: 2 },
-	{ name: 'Looping Coaster', type: 'Thrill', shape: ['XXXXX', 'X...X', 'X...X', 'XX.XX'], weeks: 2, minBid: 5, income: 4, rating: 3, seats: 2 },
-	{ name: 'Wooden Coaster', type: 'Thrill', shape: ['XXXXXX', 'XXXXXX', 'XX....', 'XX....', 'XX....'], weeks: 3, minBid: 5, income: 2, rating: 6, seats: 3 },
+	{ name: 'Wave Pool', type: 'Water', shape: ['.XX.', 'XXXX', 'XXXX'], weeks: 3, minBid: 4, income: 3, rating: 3, seats: 2 },
+	{ name: 'Looping Coaster', type: 'Thrill', shape: ['XXXX', 'X..X', 'XX.X'], weeks: 2, minBid: 5, income: 4, rating: 3, seats: 2 },
+	{ name: 'Wooden Coaster', type: 'Thrill', shape: ['XXXXX', 'XX...', 'XX...', 'XX...'], weeks: 3, minBid: 5, income: 2, rating: 6, seats: 3 },
+	{ name: 'Bumper Boats', type: 'Water', shape: ['XXX', 'XXX'], weeks: 1, minBid: 2, income: 2, rating: 0, seats: 1, quirk: 'Can cover the pond, lake or fountain', onWater: true },
+	{ name: 'Swan Boats', type: 'Water', shape: ['XXX'], weeks: 1, minBid: 2, income: 1, rating: 1, seats: 1, quirk: '+1 rating beside a Charm ride', beside: { type: 'Charm', rating: 1 } },
+	{ name: 'Splash Pad', type: 'Water', shape: ['XX', 'X.'], weeks: 1, minBid: 2, income: 1, rating: 0, seats: 1 },
+	{ name: 'Treehouse', type: 'Charm', shape: ['XX', 'X.'], weeks: 1, minBid: 2, income: 0, rating: 4, seats: 1, quirk: '+1 rating beside a tree', besideTree: 1 },
+	{ name: 'Sky Buckets', type: 'Charm', shape: ['X..', 'XXX', '..X'], weeks: 1, minBid: 3, income: 1, rating: 3, seats: 1, quirk: 'Counts as path', countsAsPath: true },
+	{ name: 'Puppet Theater', type: 'Charm', shape: ['XXX', '.X.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 2, seats: 2 },
+	{ name: 'Miniature Railway', type: 'Family', shape: ['XXX', 'X.X', 'XXX'], weeks: 2, minBid: 3, income: 3, rating: 1, seats: 2, quirk: '+2 rating with a tree, stall or ride in the middle', middle: 2 },
+	{ name: 'Fun House', type: 'Family', shape: ['.XX', 'XX.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 1, seats: 2, quirk: 'In the morning, every guest here scores 1 rating', anyGuest: true },
+	{ name: 'Ghost Train', type: 'Thrill', shape: ['XXX.', '..XX'], weeks: 1, minBid: 3, income: 1, rating: 1, seats: 2, quirk: '+1 rating beside another used ride', beside: { used: true, rating: 1 } },
+	{ name: 'Raging Rapids', type: 'Water', shape: ['XXXX..', '...XXX'], weeks: 2, minBid: 4, income: 3, rating: 2, seats: 2 },
+	{ name: 'Aqua Theater', type: 'Water', shape: ['XX.XX', 'XXXXX'], weeks: 2, minBid: 4, income: 3, rating: 1, seats: 3 },
+	{ name: 'Stunt Arena', type: 'Thrill', shape: ['XX.', 'XXX', '.XX'], weeks: 2, minBid: 5, income: 2, rating: 2, seats: 2, quirk: 'Counts as 2 Thrill rides for shows', showCount: 2 },
 ];
 
 /** Pay $1 for each open ride beside them, and never sell out. */

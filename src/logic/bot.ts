@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, JOBS, MAPS, NEW_RIDES, RIDES, STALLS, type GuestType, type MapId } from '../data/gameConfig';
 import { actors, checkMove, isWinter, mapOwner, mapPicker, overLimit, qualifiedShows, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, pathPiece, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -66,6 +66,7 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 	const tip = p.paths.filter((c) => connectedPaths(p).has(cellKey(...c))).sort((a, b) => a[0] - b[0])[0];
 	const ahead = new Set(tip ? neighbours(tip).map((c) => cellKey(...c)) : []);
 	const taken = occupied(p);
+	for (const k of openWater(p, ride)) taken.delete(k);
 	const connected = connectedPaths(p);
 	const blocked = (r: number, c: number) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
 	let best: { placement: Placement; gain: number; snug: number } | null = null;

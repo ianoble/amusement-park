@@ -940,7 +940,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 		pathShop: [],
 		pathPile: [],
 		lots: [],
-		usedDeck: random.Shuffle(USED_RIDES.flatMap((r) => Array<string>(CONFIG.usedRideCopies[numPlayers]).fill(r.name))),
+		usedDeck: random.Shuffle(USED_RIDES.map((r) => r.name)),
 		dealerDeck: [],
 		auction: null,
 		auctionResults: [],

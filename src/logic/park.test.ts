@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { USED_RIDES } from '../data/gameConfig';
 import { MAPS, type MapId } from '../data/gameConfig';
-import { checkCells, checkPath, checkRide, ferryRuns, startPark, placedCells, blockWarnings, checkDemolish, newCircles, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
+import { checkCells, checkPath, checkRide, ferryRuns, startPark, placedCells, blockWarnings, checkDemolish, newCircles, openRides, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
 import { park } from './testUtils';
 import type { Cell } from './types';
 
@@ -68,6 +68,54 @@ describe('beside quirks', () => {
 	it('Observation Tower gains 1 in the back row', () => {
 		expect(park(col(4, 9, 0), [['Observation Tower', 0, 5]]).rating).toBe(5);
 		expect(park(col(4, 9, 0), [['Observation Tower', 1, 5]]).rating).toBe(4);
+	});
+});
+
+describe('the newer used rides', () => {
+	const paths = col(4, 9, 2);
+	it('are all different, with one of each in the game', () => {
+		expect(new Set(USED_RIDES.map((r) => r.name)).size).toBe(24);
+	});
+	it('Bumper Boats can cover the pond, and nothing else can', () => {
+		const p = park([], []);
+		const at = { row: 3, col: 1, rotation: 0, flipped: false };
+		expect(checkRide(p, 'Bumper Boats', placedCells('Bumper Boats', at))).toBe(true);
+		expect(checkRide(p, 'Gardens', placedCells('Gardens', at))).toMatch(/pond/);
+		expect(checkRide(p, 'Bumper Boats', placedCells('Bumper Boats', { ...at, row: 2, col: 6 }))).toMatch(/rocks/);
+		// Beside the water it covers, and the pond still helps its neighbours.
+		expect(park([[9, 4], [8, 4], [7, 4], [6, 4], [5, 4], [4, 4]], [['Bumper Boats', 3, 1]]).rating).toBe(1);
+	});
+	it('boats on the lake leave the ferry running', () => {
+		const west: Cell[] = [[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [6, 1], [5, 1]];
+		const p = park(west, [['Bumper Boats', 4, 2], ['Teacups', 2, 1]], 'Lakeside');
+		expect([ferryRuns(p), ...p.rides.map((r) => r.open)]).toEqual([true, true, true]);
+		expect(pathsNeeded(p).get('4,3')).toBe(0);
+	});
+	it('Swan Boats like Charm, and the Ghost Train another used ride', () => {
+		expect(park(paths, [['Swan Boats', 8, 5], ['Gardens', 6, 5]]).rides[0].rating).toBe(2);
+		expect(park(paths, [['Swan Boats', 8, 5], ['Teacups', 6, 5]]).rides[0].rating).toBe(1);
+		expect(park(paths, [['Ghost Train', 6, 5], ['Swing Ride', 3, 5]]).rides[0].rating).toBe(2);
+		expect(park(paths, [['Ghost Train', 6, 5], ['Teacups', 4, 5]]).rides[0].rating).toBe(1);
+	});
+	it('the Treehouse likes trees', () => {
+		expect(park([[9, 4], [9, 5], [9, 6]], [['Treehouse', 8, 7, 3]]).rides[0].rating).toBe(5);
+		expect(park(paths, [['Treehouse', 5, 5]]).rides[0].rating).toBe(4);
+	});
+	it('the Miniature Railway wants something in its middle', () => {
+		const ring = (extra: [string, number, number][]) => park(paths, [['Miniature Railway', 3, 5], ...extra]).rides[0].rating;
+		expect([ring([]), ring([['Snack Stand', 4, 6]]), ring([['Snack Stand', 6, 5]])]).toEqual([1, 3, 1]);
+		// Around the tree at the front right, reached along the front row.
+		expect(checkRide(park([], []), 'Miniature Railway', placedCells('Miniature Railway', { row: 7, col: 7, rotation: 0, flipped: false }))).toBe(true);
+		const tree = park([[9, 4], [9, 5], [9, 6]], [['Miniature Railway', 7, 7]]).rides[0];
+		expect([tree.open, tree.rating]).toEqual([true, 3]);
+	});
+	it('Sky Buckets carry the path on', () => {
+		expect(park([[9, 6]], [['Sky Buckets', 6, 4], ['Teacups', 5, 5]]).rides.map((r) => r.open)).toEqual([true, true]);
+		expect(park([[9, 6]], [['Ghost Train', 7, 4], ['Teacups', 5, 5]]).rides.map((r) => r.open)).toEqual([true, false]);
+	});
+	it('the Stunt Arena counts twice for shows', () => {
+		expect(openRides(park(paths, [['Stunt Arena', 6, 5]]), 'Thrill')).toBe(2);
+		expect(openRides(park([], [['Stunt Arena', 6, 5]]), 'Thrill')).toBe(0);
 	});
 });
 

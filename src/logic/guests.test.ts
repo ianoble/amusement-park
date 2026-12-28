@@ -71,3 +71,11 @@ describe('visions', () => {
 		expect([meetsVision(small, 'Full House', fill([3, 3, 2], 'Water')), meetsVision({ ...small, extraSeat: '0' }, 'Full House', fill([4, 3, 2], 'Water'))]).toEqual([false, true]);
 	});
 });
+
+describe('the Fun House', () => {
+	it('scores any color in the morning, but visions still look at colors', () => {
+		const p = park(col(4, 9, 2), [['Fun House', 6, 5]]);
+		expect(morningScore(p, p.rides[0], ['Water', 'Charm'], 3)).toEqual({ rating: 3, cash: 0 });
+		expect(meetsVision(p, 'Something for Everyone', { [p.rides[0].uid]: ['Water', 'Charm'] })).toBe(false);
+	});
+});

@@ -39,6 +39,14 @@ export function placedCells(ride: string, p: Placement): Cell[] {
 	return shapeCells(RIDES[ride].shape, p.rotation, p.flipped).map(([r, c]) => [r + p.row, c + p.col]);
 }
 
+/** Water squares this ride could be built on, if it can float. */
+export function openWater(park: Pick<PlayerState, 'rides' | 'map'>, ride: string): Set<string> {
+	if (!RIDES[ride].onWater) return new Set();
+	const water = keysOf(mapOf(park).landmarks.filter((l) => l.boosts === 'Water').flatMap((l) => l.cells));
+	for (const r of park.rides) for (const c of r.cells) water.delete(cellKey(...c));
+	return water;
+}
+
 export const pathPiece = (name: string) => PATH_PIECES.find((p) => p.name === name);
 export function pieceCells(name: string, p: Placement): Cell[] {
 	return shapeCells(pathPiece(name)!.shape, p.rotation, p.flipped).map(([r, c]) => [r + p.row, c + p.col]);
@@ -65,15 +73,17 @@ export function checkRide(p: PlayerState, ride: string, cells: Cell[]): true | s
 	const [old, another] = overlappedRides(p, ride, cells);
 	if (another) return 'It can only replace 1 ride';
 	if (old && [p.staffed, p.extraSeat].includes(old.uid)) return `The ${old.ride} has a winter job marker, so it can't be replaced`;
-	return checkCells(old ? { ...p, rides: p.rides.filter((r) => r !== old) } : p, cells);
+	const without = old ? { ...p, rides: p.rides.filter((r) => r !== old) } : p;
+	return checkCells(without, cells, false, openWater(without, ride));
 }
 
-/** true, or why these squares can't be built on. `path` skips the rule that keeps the gate open. */
-export function checkCells(park: Park, cells: Cell[], path = false): true | string {
+/** true, or why these squares can't be built on. `path` skips the rule that keeps the gate open; `water` lists landmark squares that are fine here. */
+export function checkCells(park: Park, cells: Cell[], path = false, water = new Set<string>()): true | string {
 	const taken = occupied(park);
 	for (const [r, c] of cells) {
 		if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= CONFIG.gridRows || c >= CONFIG.gridCols) return "That doesn't fit in the park";
 		if (r < lockedRows(park)) return 'That row is still locked';
+		if (water.has(cellKey(r, c))) continue;
 		const landmark = landmarkAt(park).get(cellKey(r, c));
 		if (landmark) return `The ${landmark.toLowerCase()} can't be built on`;
 		if (taken.has(cellKey(r, c))) return 'That overlaps something already there';
@@ -143,6 +153,7 @@ function gatesJoined(park: Park): boolean {
 }
 
 function meetsBeside(def: RideDef, other: RideDef): boolean {
+	if (def.beside?.used) return other.used;
 	return !!def.beside && (def.beside.type ? other.type === def.beside.type : other.name === def.beside.ride);
 }
 
@@ -150,6 +161,12 @@ function meetsBeside(def: RideDef, other: RideDef): boolean {
 export function newCircles(p: Pick<PlayerState, 'circles' | 'map'>, cells: Cell[]): Circle[] {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	return mapOf(p).circles.filter(({ cell }) => keys.has(cellKey(...cell)) && !p.circles.includes(cellKey(...cell)));
+}
+
+/** Something that isn't path stands in the hole in this ring of squares. */
+function middleFilled(cells: Cell[], filled: (key: string) => boolean): boolean {
+	const own = keysOf(cells);
+	return cells.flatMap(neighbours).some((c) => !own.has(cellKey(...c)) && neighbours(c).every((n) => own.has(cellKey(...n))) && filled(cellKey(...c)));
 }
 
 const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => edge.has(cellKey(...c)));
@@ -170,7 +187,9 @@ export function refreshPark(p: PlayerState): void {
 		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
 		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
 		const high = highGround && def.type !== 'Stall' && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
-		r.rating = r.open ? def.rating + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
+		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
+		const middle = def.middle && middleFilled(r.cells, (k) => owner.has(k) || landmarkAt(p).get(k) === 'Tree') ? def.middle : 0;
+		r.rating = r.open ? def.rating + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
@@ -197,8 +216,9 @@ export function startPark(p: PlayerState): void {
 /** The old ride, while there's still a choice to make about it. */
 export const wornRide = (p: Pick<PlayerState, 'rides'>) => p.rides.find((r) => r.ride === OLD_RIDE.worn);
 
+/** Open rides of a type, as shows count them. */
 export function openRides(p: PlayerState, type: RideType): number {
-	return p.rides.filter((r) => r.open && RIDES[r.ride].type === type).length;
+	return p.rides.filter((r) => r.open && RIDES[r.ride].type === type).reduce((n, r) => n + (RIDES[r.ride].showCount ?? 1), 0);
 }
 
 /** true, or why these squares can't be demolished: one whole stall, one whole path piece, or a few loose squares. */
@@ -237,7 +257,7 @@ export function pathsNeeded(park: Park): Map<string, number> {
 		blocked.delete(k);
 		free.add(k);
 	}
-	for (const r of park.rides) for (const c of r.cells) (RIDES[r.ride].countsAsPath ? free : blocked).add(cellKey(...c));
+	for (const r of park.rides) for (const c of r.cells) if (!here.lake.has(cellKey(...c))) (RIDES[r.ride].countsAsPath ? free : blocked).add(cellKey(...c));
 	const cost = new Map<string, number>();
 	let layer: Cell[] = mapOf(park).gates.flat();
 	// Each pass settles every square that takes `n` new squares, then queues those that take one more.
