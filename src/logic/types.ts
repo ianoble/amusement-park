@@ -1,5 +1,5 @@
 import type { BaseGameState } from '@engine/client';
-import type { GuestType, Guests, JobId, MapId } from '../data/gameConfig';
+import type { GuestType, Guests, JobId, MapId, SeasonJobId } from '../data/gameConfig';
 
 export type PlayerColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple';
 export const PLAYER_COLORS: PlayerColor[] = ['red', 'blue', 'green', 'yellow', 'purple'];
@@ -70,6 +70,18 @@ export interface PlayerState {
 	/** Rating from bonus circles, kept even if the ride closes. */
 	circleRating: number;
 	jobs: JobId[];
+	/** The path square its mascot stands on, once there is a path. */
+	mascot?: Cell;
+	/** Rides (by uid) its mascot has visited this season. */
+	visited?: string[];
+	/** Ready to take weeks off its next ride. */
+	prepared?: boolean;
+	/** Owes the bank on the next preview day. */
+	loan?: boolean;
+	/** Used ride in the next auction it gets cheaper. */
+	favor?: string;
+	/** Rides (by uid) it has painted, once for each time. */
+	painted?: string[];
 	/** Rides (by uid) with this player's staff marker and extra seat. */
 	staffed?: string;
 	extraSeat?: string;
@@ -124,6 +136,8 @@ export const HIDDEN = -1;
 
 export interface PreviewResult {
 	total: number;
+	/** Part of it earned by the mascot. */
+	mascot?: number;
 	/** One line per ride or stall that paid. */
 	rides: { ride: string; paid: number; guests: GuestType[] }[];
 }
@@ -187,6 +201,8 @@ export interface ParkState extends BaseGameState {
 	previews: Record<string, PreviewResult>;
 	/** Whose waiting guest leaves next, while they have a choice of parks. */
 	wanderer: string | null;
+	/** Season jobs face up, and who has done each. */
+	seasonJobs: { id: SeasonJobId; by: string | null }[];
 	shows: string[];
 	/** Grand Opening bids, once committed. Other players' read {} until revealed. */
 	showBids: Record<string, Record<string, number>>;

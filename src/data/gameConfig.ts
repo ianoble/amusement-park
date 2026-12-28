@@ -73,6 +73,18 @@ export const CONFIG = {
 	walkInRating: 2,
 	wandererRating: 1,
 
+	/** Season jobs face up each season: by player count. */
+	seasonJobs: { 2: 5, 3: 7, 4: 9, 5: 10 } as Record<number, number>,
+	/** Squares a mascot can walk whenever its park does a season job, advertises or lays path. */
+	mascotSteps: 3,
+	/** What each open ride beside the mascot pays on a preview day, and scores on opening morning. */
+	mascotCash: 0,
+	/** Tip when the mascot stops beside an open ride, once a season for each ride. */
+	mascotTip: 1,
+	mascotRating: 1,
+	/** Loose path squares that come free with each ride (not stalls). */
+	freePath: 1,
+
 	showsRevealed: 3,
 	showRating: 3,
 	minShowBid: 1,
@@ -296,6 +308,32 @@ export const MAPS: Record<MapId, ParkMap> = {
 		],
 	},
 };
+
+// ---------------------------------------------------------------------------
+// Season jobs: spring, summer and autumn
+// ---------------------------------------------------------------------------
+
+export type SeasonJobId = 'trip' | 'meet' | 'clean' | 'late' | 'paint' | 'ground' | 'radio' | 'balloons' | 'scrapyard' | 'loan';
+export interface SeasonJob {
+	id: SeasonJobId;
+	name: string;
+	weeks: number;
+	text: string;
+}
+/** Each can be done once a season, by whoever gets there first. */
+export const SEASON_JOBS: SeasonJob[] = [
+	{ id: 'trip', name: 'School trip', weeks: 1, text: '$1 for each Family guest in your line, up to $4' },
+	{ id: 'meet', name: 'Meet the mascot', weeks: 1, text: 'Move your mascot first. Then $1 for each open ride beside it' },
+	{ id: 'clean', name: 'Clean the paths', weeks: 1, text: '$1 for every 4 path squares in your park, up to $3' },
+	{ id: 'late', name: 'Open late', weeks: 2, text: 'One open ride pays you its income' },
+	{ id: 'paint', name: 'Paint a ride', weeks: 1, text: 'One open ride gains 2 rating. Once for each ride' },
+	{ id: 'ground', name: 'Prepare the ground', weeks: 1, text: 'Your next ride takes 2 weeks less, but at least 1' },
+	{ id: 'radio', name: 'Radio ad', weeks: 1, text: 'Take 1 guest of your choice from the town' },
+	{ id: 'balloons', name: 'Free balloons', weeks: 1, text: 'Swap up to 2 guests in your line with the town' },
+	{ id: 'scrapyard', name: 'Call the scrapyard', weeks: 1, text: 'Pick a ride in the next auction. You win ties for it and pay $3 less' },
+	{ id: 'loan', name: 'Bank loan', weeks: 1, text: '$4 now. Pay back $5 on preview day, or lose 1 rating for each $1 you are short' },
+];
+export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, groundWeeks: 2, swap: 2, favor: 3, paint: 2, loan: 4, payBack: 5 };
 
 // ---------------------------------------------------------------------------
 // Winter jobs

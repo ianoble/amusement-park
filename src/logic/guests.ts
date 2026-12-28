@@ -1,5 +1,6 @@
 /** Seating guests: preview days, the morning of the Grand Opening, and visions. */
 import { CONFIG, GUEST_TYPES, RIDES, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
+import { ridesBeside } from './park';
 import type { PlacedRide, PlayerState, PreviewResult } from './types';
 
 export const noGuests = (): Guests => ({ Family: 0, Thrill: 0, Water: 0, Charm: 0 });
@@ -56,7 +57,8 @@ export function previewDay(p: PlayerState): PreviewResult {
 		.filter((r) => r.open)
 		.map((r) => ({ ride: r.ride, guests: seating[r.uid] ?? [], paid: RIDES[r.ride].type === 'Stall' ? r.income : pays(r, tally(seating[r.uid] ?? [])) }))
 		.filter((r) => r.paid);
-	return { total: rides.reduce((n, r) => n + r.paid, 0), rides };
+	const mascot = CONFIG.mascotCash * ridesBeside(p, p.mascot).length;
+	return { total: rides.reduce((n, r) => n + r.paid, 0) + mascot, mascot, rides };
 }
 
 /** What one ride scores in the morning. */

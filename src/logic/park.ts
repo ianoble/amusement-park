@@ -1,5 +1,5 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CONFIG, LANDMARK_RATING, MAPS, OLD_RIDE, PATH_PIECES, RIDES, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
+import { CONFIG, LANDMARK_RATING, MAPS, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
@@ -173,6 +173,8 @@ const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => e
 
 /** Recompute which rides are open, what each one pays, and the player's rating. Not for use once the Grand Opening starts. */
 export function refreshPark(p: PlayerState): void {
+	// A mascot waits at the start of the path, and goes back there if its square is demolished.
+	if (!p.mascot || !p.paths.some((c) => cellKey(...c) === cellKey(...p.mascot!))) p.mascot = p.paths[0] && [...p.paths[0]];
 	const { landmarks: marks, street, highGround } = mapOf(p);
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
@@ -189,7 +191,8 @@ export function refreshPark(p: PlayerState): void {
 		const high = highGround && def.type !== 'Stall' && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
 		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
 		const middle = def.middle && middleFilled(r.cells, (k) => owner.has(k) || landmarkAt(p).get(k) === 'Tree') ? def.middle : 0;
-		r.rating = r.open ? def.rating + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
+		const paint = (p.painted ?? []).includes(r.uid) ? SEASON_JOB.paint : 0;
+		r.rating = r.open ? def.rating + paint + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
@@ -305,6 +308,25 @@ export function blockWarnings(p: PlayerState, add: { ride: string; cells: Cell[]
 	for (const k of was.keys()) if (!now.has(k) && !taken.has(k)) sealed++;
 	if (sealed > STALL_GAP) out.push(`It seals off ${sealed} empty squares from the gate.`);
 	return out;
+}
+
+/** Path squares a mascot can walk to, its own included. */
+export function mascotReach(p: PlayerState, steps = Infinity): Cell[] {
+	if (!p.mascot) return [];
+	const path = new Map(p.paths.map((c) => [cellKey(...c), c]));
+	const seen = new Set([cellKey(...p.mascot)]);
+	let edge: Cell[] = [p.mascot];
+	const out = [...edge];
+	for (let i = 0; i < steps && edge.length; i++) {
+		edge = edge.flatMap(neighbours).filter((c) => path.has(cellKey(...c)) && !seen.has(cellKey(...c)) && seen.add(cellKey(...c)));
+		out.push(...edge);
+	}
+	return out;
+}
+/** Open rides beside a path square. Stalls don't count. */
+export function ridesBeside(p: PlayerState, at: Cell | undefined): PlacedRide[] {
+	const edge = new Set((at ? neighbours(at) : []).map((c) => cellKey(...c)));
+	return p.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => edge.has(cellKey(...c))));
 }
 
 /** What the park would look like with extra pieces finished (for previews and the bot). */
