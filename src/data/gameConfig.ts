@@ -388,7 +388,7 @@ export const VISIONS: Vision[] = [
 	{ name: 'Storybook Park', text: '4 Charm guests on Charm rides', matching: { type: 'Charm', needed: 4 } },
 	{ name: 'Second Chances', text: 'Any guests on 4 used rides', usedRides: 4 },
 	{ name: 'Something for Everyone', text: 'A guest on their own color, for all four colors', everyColor: true },
-	{ name: 'Full House', text: 'At least 9 seats on your open rides, all taken in the morning', fullSeats: 9 },
+	{ name: 'Full House', text: 'In the morning, fill every seat on your open rides. You need at least 9 seats', fullSeats: 9 },
 ];
 
 export interface Show {
