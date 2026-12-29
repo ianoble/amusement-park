@@ -4,6 +4,7 @@ import { CONFIG, RIDES, type Circle } from '../data/gameConfig';
 import { cellKey, connectedPaths, ferryRuns, landmarkAt, lockedRows, mapOf } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
 import Mascot from './Mascot.vue';
+import { labelSpot, markerSpot, RING, rideTag, statText, type Stat } from './rideTag';
 import { TYPE_HEX, type Park } from './theme';
 
 /** One player's park. With `interactive`, squares report hover and clicks for placement. */
@@ -28,46 +29,19 @@ function outline(cells: Cell[]): string {
 	return d.join('');
 }
 
-/** Label goes on the longest horizontal run of squares nearest the middle. */
-function labelSpot(cells: Cell[]) {
-	const midR = cells.reduce((n, [r]) => n + r, 0) / cells.length;
-	const runs: { r: number; c: number; len: number }[] = [];
-	for (const [r, c] of [...cells].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
-		const last = runs[runs.length - 1];
-		if (last && last.r === r && last.c + last.len === c) last.len++;
-		else runs.push({ r, c, len: 1 });
-	}
-	runs.sort((a, b) => b.len - a.len || Math.abs(a.r - midR) - Math.abs(b.r - midR));
-	const { r, c, len } = runs[0];
-	// Centre it over identical rows stacked together (most rides are rectangles).
-	const same = (row: number) => runs.some((o) => o.r === row && o.c === c && o.len === len);
-	let top = r;
-	let bottom = r;
-	while (same(top - 1)) top--;
-	while (same(bottom + 1)) bottom++;
-	return { x: c + len / 2, y: (top + bottom + 1) / 2, len };
+/** The ride's numbers right now, bonuses included; until it opens, the ones it will start from. */
+function statsOf(r: PlacedRide): Stat[] {
+	const def = RIDES[r.ride];
+	if (def.type === 'Stall') return r.built ? [{ kind: 'cash', n: r.income }] : [];
+	const now = r.open ? r : def;
+	return [
+		{ kind: 'cash', n: now.income },
+		{ kind: 'rating', n: now.rating },
+		{ kind: 'seats', n: def.seats + (props.player.extraSeat === r.uid ? 1 : 0) },
+	];
 }
-
-/** Split a name over lines that fit the run, shrinking if a word is still too long. */
-function nameTag(r: PlacedRide) {
-	const spot = labelSpot(r.cells);
-	const lines = spot.len >= 4 ? [r.ride] : r.ride.split(' ');
-	const longest = Math.max(...lines.map((l) => l.length));
-	const closed = r.built && !r.open;
-	return { ...spot, y: spot.y - (closed ? 0.14 : 0), lines, size: Math.min(closed && lines.length > 1 ? 0.32 : 0.42, (spot.len * 0.92) / (longest * 0.58), 0.9 / lines.length) };
-}
-
-/** "No path to gate" under the name of each closed ride, shorter where it's narrow. */
-const closedTags = computed(() =>
-	props.player.rides
-		.filter((r) => r.built && !r.open)
-		.map((r) => {
-			const { x, y, len, lines, size } = nameTag(r);
-			const text = len > 1 ? 'No path to gate' : 'No path';
-			const font = Math.min(0.26, (len * 0.86) / (text.length * 0.55));
-			return { uid: r.uid, x, y: y + lines.length * size * 0.525 + 0.17, text, font, width: text.length * font * 0.55 + 0.1 };
-		})
-);
+/** Name and numbers for every ride. The numbers make way once guests take their seats for the afternoon. */
+const tags = computed(() => new Map(props.player.rides.map((r) => [r.uid, rideTag(r.ride, r.cells, r.afternoon?.length ? [] : statsOf(r), r.built && !r.open)])));
 
 const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
@@ -113,9 +87,20 @@ const seated = computed(() =>
 		return (r.afternoon ?? []).slice(0, r.cells.length).map((t, i) => ({ key: `${r.uid}-${i}`, t, r: r.cells[i][0], c: r.cells[i][1] }));
 	})
 );
-const markers = computed(() => props.player.rides.flatMap((r) => [props.player.crewed === r.uid && { uid: r.uid, text: 'TV crew', cell: r.cells[0], y: 0.05 }, props.player.extraSeat === r.uid && { uid: `${r.uid}x`, text: '+1 seat', cell: r.cells[r.cells.length - 1], y: 0.69 }, r.debut && r.open && { uid: `${r.uid}d`, text: 'New!', cell: r.cells[r.cells.length - 1], y: props.player.extraSeat === r.uid ? 0.05 : 0.69 }].filter((m) => !!m)));
+const markers = computed(() =>
+	props.player.rides.flatMap((r) => {
+		const taken: string[] = [];
+		return [props.player.crewed === r.uid && 'TV crew', props.player.extraSeat === r.uid && '+1 seat', r.debut && r.open && 'New!']
+			.filter((text) => !!text)
+			.map((text) => {
+				const { cell, y } = markerSpot(r.cells, tags.value.get(r.uid)!.box, taken);
+				taken.push(`${cellKey(...cell)}:${y}`);
+				return { uid: `${r.uid}${text}`, text, cell, y };
+			});
+	})
+);
 
-const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${r.debut ? ', new this winter' : ''}` : 'closed, no path to the gate'}`;
+const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${RIDES[r.ride].seats ? `, ${RIDES[r.ride].seats + (props.player.extraSeat === r.uid ? 1 : 0)} seat(s)` : ''}${r.debut ? ', new this winter' : ''}` : 'closed, no path to the gate'}`;
 </script>
 
 <template>
@@ -154,7 +139,14 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<rect v-for="[r, c] in ride.cells" :key="`${r},${c}`" :x="c" :y="r" width="1.01" height="1.01" :fill="TYPE_HEX[RIDES[ride.ride].type]" />
 			<template v-if="!ride.built"><rect v-for="[r, c] in ride.cells" :key="`d${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="`url(#dig-${player.id})`" /></template>
 			<path :d="outline(ride.cells)" stroke="#0b1220" stroke-width="0.08" stroke-linecap="square" fill="none" />
-			<text v-for="(line, i) in nameTag(ride).lines" :key="i" :x="nameTag(ride).x" :y="nameTag(ride).y + (i - (nameTag(ride).lines.length - 1) / 2) * nameTag(ride).size * 1.05 + nameTag(ride).size * 0.35" text-anchor="middle" :font-size="nameTag(ride).size" font-weight="700" fill="#0b1220">{{ line }}</text>
+			<text v-for="line in tags.get(ride.uid)!.lines" :key="line.text" :x="tags.get(ride.uid)!.x" :y="line.y" text-anchor="middle" :font-size="tags.get(ride.uid)!.size" font-weight="700" fill="#0b1220">{{ line.text }}</text>
+			<g v-for="(strip, i) in tags.get(ride.uid)!.strips" :key="`s${i}`" :transform="`translate(${strip.x} ${strip.y})`">
+				<rect :width="strip.width" :height="strip.height" :rx="strip.height * 0.25" fill="#0b1220" />
+				<template v-for="item in strip.items" :key="item.kind">
+					<text v-if="item.kind !== 'seats'" :x="item.x + item.width / 2" :y="strip.height * 0.77" text-anchor="middle" :font-size="tags.get(ride.uid)!.font" font-weight="700" :fill="item.kind === 'cash' ? '#6ee7b7' : '#fcd34d'">{{ statText(item) }}</text>
+					<template v-else><circle v-for="n in item.n" :key="n" :cx="item.x + (n - 0.5) * RING * tags.get(ride.uid)!.font" :cy="strip.height / 2" :r="tags.get(ride.uid)!.font * 0.27" fill="none" stroke="#f8fafc" :stroke-width="tags.get(ride.uid)!.font * 0.12" /></template>
+				</template>
+			</g>
 		</g>
 
 		<g v-for="m in markers" :key="m.uid" pointer-events="none">
@@ -166,10 +158,12 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<text :x="g.c + 0.5" :y="g.r + 0.6" text-anchor="middle" font-size="0.28" font-weight="700" fill="#0b1220">{{ g.t[0] }}</text>
 		</g>
 
-		<g v-for="t in closedTags" :key="`closed-${t.uid}`" pointer-events="none">
-			<rect :x="t.x - t.width / 2" :y="t.y - 0.14" :width="t.width" height="0.28" rx="0.06" fill="#7f1d1d" />
-			<text :x="t.x" :y="t.y + t.font * 0.35" text-anchor="middle" :font-size="t.font" font-weight="700" fill="#fee2e2">{{ t.text }}</text>
-		</g>
+		<template v-for="[uid, { x, note }] in tags" :key="`closed-${uid}`">
+			<g v-if="note" pointer-events="none">
+				<rect :x="x - note.width / 2" :y="note.y" :width="note.width" :height="note.height" rx="0.06" fill="#7f1d1d" />
+				<text :x="x" :y="note.y + note.height * 0.77" text-anchor="middle" :font-size="note.font" font-weight="700" fill="#fee2e2">{{ note.text }}</text>
+			</g>
+		</template>
 
 		<text v-if="locked" :x="lockedLabel" :y="locked - 0.12" text-anchor="end" font-size="0.3" fill="#94a3b8" pointer-events="none">Locked</text>
 
