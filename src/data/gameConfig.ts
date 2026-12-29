@@ -361,7 +361,7 @@ export const HEADLINERS: Headliner[] = [
 	{ id: 'food', name: 'Food festival', weeks: 2, cost: 3, text: 'In the morning, each open stall scores 2 rating, up to 4' },
 	{ id: 'performers', name: 'Street performers', weeks: 2, cost: 0, text: 'After the morning, up to 3 of your waiting guests go home happy for 1 rating each' },
 	{ id: 'photos', name: 'Ride photos', weeks: 3, cost: 4, text: 'In the morning, each full ride with 2 or more seats scores 1 extra rating' },
-	{ id: 'sponsor', name: 'Big sponsor', weeks: 2, cost: 0, text: '$2 for each color of ride you have open' },
+	{ id: 'sponsor', name: 'Big sponsor', weeks: 2, cost: 0, text: '$2 for each different color among your open rides (up to $8)' },
 	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 3 guests of your choice from the town' },
 	{ id: 'tickets', name: 'Season tickets', weeks: 2, cost: 0, text: '$1 for each guest in your line' },
 ];
