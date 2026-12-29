@@ -68,10 +68,15 @@ const JOB_WORTH = 0.35;
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
 
+/** The share of a used ride's worth that bots bid, so that prices stay close to those of similar new rides. */
+const BID_SHARE = 0.7;
+
 /** Rough worth in rating points: half the rating survives, plus seats and the preview days still to come. */
 function rideValue(G: ParkState, ride: string): number {
 	const def = RIDES[ride];
-	return (isWinter(G) ? def.rating : def.rating / 2) + def.seats * 1.2 + (def.income + 1) * (CONFIG.weeks / CONFIG.quarterLength - G.quarter) * DOLLAR;
+	// An auction comes after the season's preview day, so that one has already paid out.
+	const previewDays = CONFIG.weeks / CONFIG.quarterLength - G.quarter - (G.stage === 'auction' ? 1 : 0);
+	return (isWinter(G) ? def.rating : def.rating / 2) + def.seats * 1.2 + (def.income + 1) * previewDays * DOLLAR;
 }
 
 /** What a ride is worth to this bot, on top of rideValue: its taste, its goals and some variety. */
@@ -412,7 +417,7 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 			return { move: 'nominate', args: [lots[0].i] };
 		}
 		const ride = G.lots[G.auction.lot].ride;
-		const limit = Math.min(cash, Math.round(worth(ride) * (0.7 + rand() * 0.6)));
+		const limit = Math.min(cash, Math.round(worth(ride) * BID_SHARE * (0.7 + rand() * 0.6)));
 		return { move: 'bid', args: [limit >= RIDES[ride].minBid ? limit : 0] };
 	}
 	if (G.stage === 'morning') return { move: 'seatGuests', args: [suggestSeating(me, Object.keys(G.players).length)] };
