@@ -19,7 +19,7 @@ In the lobby, "Fill with Bots" adds bot opponents, each with its own building st
 
 ## Rules
 
-The game follows the rulebook, draft 11 (52 weeks). `CONFIG.rules` holds the last draft that changed how the game plays: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
+The game follows the rulebook, draft 14 (52 weeks). `CONFIG.rules` holds the last draft that changed how the game plays: raise it whenever a change would break matches in progress, and those matches will say they can't be continued.
 
 Five players and the Old Fairground map belong to an expansion in the rulebook, but both are still available here.
 

@@ -373,7 +373,7 @@ onUnmounted(() => {
 						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
 						<p class="w-full text-sm" :class="pending && verdict !== true && (shape || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
-							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares, with no more than ${CONFIG.maxPathRun} in a row.` : mode.kind === 'demolish' ? `Click one stall or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
+							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares.` : mode.kind === 'demolish' ? `Click one stall or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
 						</p>
 						<ul v-if="warnings.length" class="w-full text-sm text-amber-300" role="status">
 							<li v-for="w in warnings" :key="w">⚠ {{ w }}</li>
@@ -433,7 +433,7 @@ onUnmounted(() => {
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
-								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares. No more than {{ CONFIG.maxPathRun }} in a row</span></span>
+								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares</span></span>
 								<div class="mt-1 grid grid-cols-4 gap-2">
 									<button v-for="(x, i) in G.pathShop" :key="i" type="button" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
 									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'path' })">Loose squares</button>

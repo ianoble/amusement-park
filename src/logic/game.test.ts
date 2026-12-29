@@ -307,7 +307,7 @@ describe('actions', () => {
 		// Nothing else is left to turn up.
 		expect(after(['Bend', 'Bend'])).toEqual([['Bend', 'Bend', 'Bend'], ['Bend']]);
 	});
-	it('no more than 4 path squares in a row, across or up and down', () => {
+	it('a path can run as far as you like in a straight line', () => {
 		const g = newGame();
 		const a = g.cur();
 		g.tweak((G) => {
@@ -315,14 +315,9 @@ describe('actions', () => {
 			G.pathShop = ['Straight'];
 			G.pathPile = [];
 		});
-		const ok = (cells: number[][]) => checkMove(g.G(), a, 'layPaths', [cells]);
-		expect(ok([[6, 4]])).toBe(true);
-		expect(ok([[6, 4], [5, 4]])).toMatch(/in a row/);
-		// Filling the gap makes 4; one more makes 5.
-		expect(ok([[9, 6]])).toBe(true);
-		expect(ok([[9, 6], [9, 3]])).toMatch(/in a row/);
-		expect(checkMove(g.G(), a, 'layPiece', ['Straight', at(3, 4, 1)])).toMatch(/in a row/);
-		g.must(a, 'layPiece', 'Straight', at(5, 4));
+		expect(checkMove(g.G(), a, 'layPaths', [[[9, 6], [9, 3]]])).toBe(true);
+		g.must(a, 'layPiece', 'Straight', at(3, 4, 1));
+		expect(g.p(a).paths).toHaveLength(9);
 		expect(g.G().pathShop).toEqual([]);
 	});
 	it('demolishes a path piece whole', () => {

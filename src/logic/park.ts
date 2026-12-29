@@ -97,12 +97,7 @@ export function checkCells(park: Park, cells: Cell[], path = false, water = new 
 
 /** true, or why path can't be laid on these squares. */
 export function checkPath(park: Park, cells: Cell[]): true | string {
-	const fits = checkCells(park, cells, true);
-	if (fits !== true) return fits;
-	const path = new Set([...park.paths, ...cells].map((c) => cellKey(...c)));
-	const run = (r: number, c: number, dr: number, dc: number): number => (path.has(cellKey(r, c)) ? 1 + run(r + dr, c + dc, dr, dc) : 0);
-	const long = cells.some(([r, c]) => run(r, c, 1, 0) + run(r - 1, c, -1, 0) > CONFIG.maxPathRun || run(r, c, 0, 1) + run(r, c - 1, 0, -1) > CONFIG.maxPathRun);
-	return long ? `No more than ${CONFIG.maxPathRun} path squares in a row` : true;
+	return checkCells(park, cells, true);
 }
 
 export const isGate = (park: OnMap, r: number, c: number) => land(park).gate.has(cellKey(r, c));

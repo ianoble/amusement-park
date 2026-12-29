@@ -28,7 +28,6 @@ export function playBotGame(seed: string, numPlayers = 2, maps = false): ParkSta
 			const dry = [...p.paths, ...p.rides.filter((r) => !RIDES[r.ride].onWater).flatMap((r) => r.cells)].map(String);
 			expect(new Set(cells).size).toBe(cells.length);
 			expect(dry.some((c) => landmarkAt(p).has(c))).toBe(false);
-			for (const [r, c] of p.paths) for (const [dr, dc] of [[1, 0], [0, 1]]) expect([0, 1, 2, 3, 4].every((i) => p.paths.some(([y, x]) => y === r + i * dr && x === c + i * dc))).toBe(false);
 			if (p.score) expect(p.rating).toBe(Object.values(p.score).reduce((a, b) => a + b));
 		}
 	}

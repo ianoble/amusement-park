@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 10,
+	rules: 14,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -30,8 +30,6 @@ export const CONFIG = {
 	piecesShown: 3,
 	/** Loose squares laid instead of a piece. */
 	loosePerAction: 2,
-	/** Most path squares in a row, across or up and down. */
-	maxPathRun: 4,
 	pathWeeks: 1,
 	/** Removes one stall, one path piece or a few loose squares. No refund. */
 	demolishWeeks: 1,
