@@ -450,7 +450,7 @@ onUnmounted(() => {
 								<span class="text-xs text-slate-400">Choose one, once. Or leave it running as it is</span>
 								<div class="mt-1 grid grid-cols-2 gap-2">
 									<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'restoreOldRide', []) !== true" @click="move('restoreOldRide')">
-										<strong class="block">Restore it</strong><span class="text-xs text-slate-400">{{ OLD_RIDE.restoreWeeks }} wk, ${{ OLD_RIDE.restoreCost }}. {{ RIDES[OLD_RIDE.restored].seats }} seats, {{ RIDES[OLD_RIDE.restored].rating }} rating</span>
+										<strong class="block">Restore it</strong><span class="text-xs text-slate-400">{{ OLD_RIDE.restoreWeeks }} wk, ${{ OLD_RIDE.restoreCost }}. {{ RIDES[OLD_RIDE.restored].seats }} seats, {{ RIDES[OLD_RIDE.restored].rating }} rating, and it counts as a used ride</span>
 									</button>
 									<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'tearDownOldRide', []) !== true" @click="move('tearDownOldRide')">
 										<strong class="block">Tear it down</strong><span class="text-xs text-slate-400">{{ OLD_RIDE.tearDownWeeks }} wk. Clears the land</span>

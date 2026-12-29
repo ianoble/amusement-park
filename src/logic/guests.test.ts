@@ -66,6 +66,9 @@ describe('visions', () => {
 		const fill = (n: number[], t: GuestType) => Object.fromEntries(n.map((k, i) => [String(i), Array<GuestType>(k).fill(t)]));
 		expect([meetsVision(big, 'Thrill Capital', fill([3, 1], 'Thrill')), meetsVision(big, 'Thrill Capital', fill([3, 2], 'Thrill'))]).toEqual([false, true]);
 		expect([meetsVision(big, 'Second Chances', fill([1, 1, 1, 1, 1], 'Charm')), meetsVision(big, 'Second Chances', fill([0, 1, 1, 0, 1, 1], 'Charm'))]).toEqual([false, true]);
+		// The Helter Skelter is a used ride once it is restored.
+		const withOld = (ride: string) => ({ ...big, rides: big.rides.map((r) => (r.uid === '0' ? { ...r, ride } : r)) });
+		expect(['Old Helter Skelter', 'Helter Skelter'].map((r) => meetsVision(withOld(r), 'Second Chances', fill([1, 1, 1, 0, 1], 'Charm')))).toEqual([false, true]);
 		expect([meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 0], 'Water')), meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 1], 'Water'))]).toEqual([false, true]);
 		const small = { ...big, rides: big.rides.slice(0, 3) };
 		expect([meetsVision(small, 'Full House', fill([3, 3, 2], 'Water')), meetsVision({ ...small, extraSeat: '0' }, 'Full House', fill([4, 3, 2], 'Water'))]).toEqual([false, true]);

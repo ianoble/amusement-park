@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 14,
+	rules: 15,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -288,7 +288,7 @@ export const MAPS: Record<MapId, ParkMap> = {
 		],
 	},
 	'Old Fairground': {
-		text: `The Old Helter Skelter: once, restore it ($${OLD_RIDE.restoreCost}, ${OLD_RIDE.restoreWeeks} weeks) for 2 seats and 3 rating, or tear it down (${OLD_RIDE.tearDownWeeks} week) to clear the land and uncover a $5 circle.`,
+		text: `The Old Helter Skelter: once, restore it ($${OLD_RIDE.restoreCost}, ${OLD_RIDE.restoreWeeks} weeks) for 2 seats and 3 rating, and it counts as a used ride, or tear it down (${OLD_RIDE.tearDownWeeks} week) to clear the land and uncover a $5 circle.`,
 		complexity: 4,
 		cash: 6,
 		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
@@ -504,7 +504,7 @@ export const RIDES: Record<string, RideDef> = Object.fromEntries([
 	]),
 	...USED_RIDES.map((r) => [r.name, { ...r, cost: 0, used: true }]),
 	...[
-		{ name: OLD_RIDE.worn, rating: 0, seats: 1 },
-		{ name: OLD_RIDE.restored, rating: 3, seats: 2 },
-	].map((r) => [r.name, { ...r, type: 'Family' as const, shape: ['XX', 'XX'], weeks: 0, cost: 0, minBid: 0, income: 2, used: false }]),
+		{ name: OLD_RIDE.worn, rating: 0, seats: 1, used: false },
+		{ name: OLD_RIDE.restored, rating: 3, seats: 2, used: true },
+	].map((r) => [r.name, { ...r, type: 'Family' as const, shape: ['XX', 'XX'], weeks: 0, cost: 0, minBid: 0, income: 2 }]),
 ]);

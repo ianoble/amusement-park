@@ -96,6 +96,7 @@ describe('the newer used rides', () => {
 		expect(park(paths, [['Swan Boats', 8, 5], ['Teacups', 6, 5]]).rides[0].rating).toBe(1);
 		expect(park(paths, [['Ghost Train', 6, 5], ['Swing Ride', 3, 5]]).rides[0].rating).toBe(2);
 		expect(park(paths, [['Ghost Train', 6, 5], ['Teacups', 4, 5]]).rides[0].rating).toBe(1);
+		expect(['Old Helter Skelter', 'Helter Skelter'].map((r) => park(paths, [['Ghost Train', 6, 5], [r, 4, 5]]).rides[0].rating)).toEqual([1, 2]);
 	});
 	it('the Treehouse likes trees', () => {
 		expect(park([[9, 4], [9, 5], [9, 6]], [['Treehouse', 8, 7, 3]]).rides[0].rating).toBe(5);
