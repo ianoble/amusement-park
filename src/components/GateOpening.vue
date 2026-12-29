@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { ParkState } from '../logic/types';
+import Mascot from './Mascot.vue';
+import type { Park } from './theme';
 
 /** The start of the Grand Opening: everyone's gates count down, swing open and show their money. */
-const props = defineProps<{ G: ParkState; me: string; nameOf: (s: string) => string; colorOf: (s: string) => string }>();
+const props = defineProps<{ G: ParkState; me: string; nameOf: (s: string) => string; parkOf: (s: string) => Park }>();
 const emit = defineEmits<{ done: [] }>();
 
+const mine = computed(() => props.parkOf(props.me));
 const BEAT = 900;
 const dialog = ref<HTMLDialogElement>();
 /** Counts down from 3. The gates are open at 0. */
@@ -47,17 +50,19 @@ onUnmounted(() => {
 					<h3 class="text-lg font-bold">Everyone's money</h3>
 					<ul class="w-full max-w-72 space-y-1">
 						<li v-for="p in money" :key="p.id" class="flex justify-between gap-3 rounded-lg bg-white/80 px-3 py-1.5 font-semibold">
-							<span class="flex min-w-0 items-center gap-2"><span class="size-3 shrink-0 rounded-full" :style="{ background: colorOf(p.id) }" /><span class="truncate">{{ nameOf(p.id) }}{{ p.id === me ? ' (you)' : '' }}</span></span>
+							<span class="flex min-w-0 items-center gap-2"><Mascot :animal="parkOf(p.id).mascot" :token="parkOf(p.id).hex" class="size-9 shrink-0" /><span class="min-w-0 leading-tight"><span class="block truncate">{{ parkOf(p.id).name }}</span><span class="block truncate text-xs font-normal">{{ nameOf(p.id) }}{{ p.id === me ? ' (you)' : '' }}</span></span></span>
 							<span v-if="open" class="tabular-nums">${{ p.cash }}</span>
 						</li>
 					</ul>
 					<p class="text-center text-sm">Visions stay secret until last light.</p>
 				</div>
-				<div class="door left" :style="{ '--paint': colorOf(me) }" />
-				<div class="door right" :style="{ '--paint': colorOf(me) }" />
+				<div v-for="(side, i) in ['left', 'right']" :key="side" class="door" :class="side" :style="{ '--paint': mine.hex }">
+					<Mascot :animal="mine.mascot" :token="mine.hex" class="size-16" />
+					<span class="sign">{{ mine.doors[i] }}</span>
+				</div>
 				<p v-if="!open" :key="count" class="count" aria-hidden="true">{{ count }}</p>
 			</div>
-			<p class="text-xl font-bold text-white" role="status">{{ open ? 'The gates are open!' : 'Get ready to open your gates…' }}</p>
+			<p class="text-center text-xl font-bold text-white" role="status">{{ open ? `${mine.name} is open. ${mine.slogan}` : 'Get ready to open your gates…' }}</p>
 			<button type="button" class="btn px-6 py-2 text-base" @click="dialog?.close()">{{ open ? 'Let the guests in' : 'Skip' }}</button>
 		</div>
 	</dialog>
@@ -93,12 +98,29 @@ onUnmounted(() => {
 	padding: 3rem 1.5rem 1rem;
 }
 .door {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: space-between;
+	padding-block: 2.5rem 1.5rem;
+	backface-visibility: hidden;
 	position: absolute;
 	inset-block: 0;
 	width: 50%;
 	border: 0.35rem solid #1e293b;
 	background: repeating-linear-gradient(90deg, var(--paint) 0 1.4rem, #fff7ed 1.4rem 2.8rem);
 	transition: transform 1.3s cubic-bezier(0.5, 0, 0.2, 1);
+}
+.sign {
+	padding: 0.2rem 0.6rem;
+	border: 0.2rem solid #f59e0b;
+	border-radius: 0.4rem;
+	background: #1e293b;
+	color: #ffe9c4;
+	font-size: clamp(1rem, 5vw, 1.7rem);
+	font-weight: 900;
+	text-align: center;
+	text-transform: uppercase;
 }
 .left {
 	left: 0;

@@ -4,15 +4,8 @@ import { useRouter } from 'vue-router';
 import { saveSession, loadSession } from '@engine/client';
 import { gameDef, PLAYER_COLORS, type PlayerColor } from '../logic/index';
 import { SERVER_URL } from '../config';
+import ParkPicker from '../components/ParkPicker.vue';
 import { useAuth, syncSessionToServer, fetchServerSessions } from '../composables/useAuth';
-
-const PLAYER_COLOR_TW: Record<PlayerColor, string> = {
-	red: 'bg-red-600',
-	blue: 'bg-blue-600',
-	green: 'bg-green-600',
-	yellow: 'bg-yellow-500',
-	purple: 'bg-purple-600',
-};
 
 const props = defineProps<{ matchID: string }>();
 const router = useRouter();
@@ -24,7 +17,7 @@ const authPin = ref('');
 const status = ref<'auth' | 'ready' | 'joining' | 'error'>('auth');
 const errorMsg = ref('');
 const matchPlayers = ref<Array<{ id: number; name?: string; data?: { color?: string } }>>([]);
-const selectedColor = ref<PlayerColor>('red');
+const selectedColor = ref<PlayerColor>(PLAYER_COLORS[0]);
 
 onMounted(async () => {
 	const existing = loadSession(gameDef.id, props.matchID);
@@ -198,21 +191,8 @@ async function joinMatch() {
 				</p>
 
 				<div class="space-y-2">
-					<label class="block text-sm font-medium text-slate-400">Your color</label>
-					<div class="flex flex-wrap gap-2 justify-center">
-						<button
-							v-for="c in availableColors"
-							:key="c"
-							type="button"
-							class="w-10 h-10 rounded-full border-2 transition-all shrink-0"
-							:class="[
-								selectedColor === c ? 'border-white scale-110 ring-2 ring-white/50' : 'border-slate-600 hover:border-slate-500',
-								PLAYER_COLOR_TW[c],
-							]"
-							:title="c"
-							@click="selectedColor = c"
-						/>
-					</div>
+					<p class="text-sm font-medium text-slate-400">Your park</p>
+					<ParkPicker v-model="selectedColor" :parks="availableColors" />
 				</div>
 
 				<button

@@ -5,21 +5,12 @@ import { useRouter } from "vue-router";
 import { saveSession, loadSession, clearSession } from "@engine/client";
 import { gameDef, PLAYER_COLORS, type PlayerColor } from "../logic/index";
 import { SERVER_URL } from "../config";
+import Mascot from "../components/Mascot.vue";
+import ParkPicker from "../components/ParkPicker.vue";
+import { PARKS } from "../components/theme";
 import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchServerSessions } from "../composables/useAuth";
 
-/** Tailwind background classes for {@link PLAYER_COLORS} . */
-const PLAYER_COLOR_TW: Record<PlayerColor, string> = {
-	red: "bg-red-600",
-	blue: "bg-blue-600",
-	green: "bg-green-600",
-	yellow: "bg-yellow-500",
-	purple: "bg-purple-600",
-};
-
-function playerColorDot(color: string | undefined): string {
-	if (color && color in PLAYER_COLOR_TW) return PLAYER_COLOR_TW[color as PlayerColor];
-	return "bg-slate-600";
-}
+const parkFor = (p: MatchPlayer) => PARKS[p.data?.color as PlayerColor] as (typeof PARKS)[PlayerColor] | undefined;
 
 const POLL_INTERVAL = 3000;
 
@@ -105,7 +96,7 @@ const errorMsg = ref("");
 const showCreateForm = ref(false);
 const numPlayers = ref(gameDef.minPlayers);
 const creating = ref(false);
-const selectedColor = ref<PlayerColor>("red");
+const selectedColor = ref<PlayerColor>(PLAYER_COLORS[0]);
 
 function buildDefaultSetupData(): Record<string, unknown> {
 	const data: Record<string, unknown> = {};
@@ -121,14 +112,14 @@ const hostedPlayers = ref<MatchPlayer[]>([]);
 const linkCopied = ref(false);
 
 const joinModalMatchID = ref<string | null>(null);
-const joinModalColor = ref<PlayerColor>("red");
+const joinModalColor = ref<PlayerColor>(PLAYER_COLORS[0]);
 function openJoinModal(game: MatchInfo) {
 	joinModalMatchID.value = game.matchID;
 	const taken = new Set(
 		game.players.map((p) => p.data?.color).filter(Boolean) as string[],
 	);
 	const available = PLAYER_COLORS.filter((c) => !taken.has(c));
-	joinModalColor.value = (available[0] as PlayerColor) ?? "red";
+	joinModalColor.value = available[0] ?? PLAYER_COLORS[0];
 }
 function closeJoinModal() {
 	joinModalMatchID.value = null;
@@ -716,21 +707,8 @@ onUnmounted(stopPolling);
 
 						<!-- Your color (when creating) -->
 						<div class="space-y-2">
-							<label class="block text-sm text-slate-400">Your color</label>
-							<div class="flex flex-wrap gap-2">
-								<button
-									v-for="c in PLAYER_COLORS"
-									:key="c"
-									type="button"
-									class="w-9 h-9 rounded-full border-2 transition-all shrink-0"
-									:class="[
-										selectedColor === c ? 'border-white scale-110 ring-2 ring-white/50' : 'border-slate-600 hover:border-slate-500',
-										PLAYER_COLOR_TW[c],
-									]"
-									:title="c"
-									@click="selectedColor = c"
-								/>
-							</div>
+							<p class="text-sm text-slate-400">Your park</p>
+							<ParkPicker v-model="selectedColor" :parks="PLAYER_COLORS" />
 						</div>
 
 						<div class="flex gap-2">
@@ -880,13 +858,12 @@ onUnmounted(stopPolling);
 						</div>
 						<ul class="space-y-2">
 							<li v-for="p in hostedPlayers" :key="p.id" class="flex items-center gap-3 px-3 py-2.5 bg-slate-900 rounded-lg">
-								<span
-									class="w-2 h-2 rounded-full shrink-0"
-									:class="!p.name ? 'bg-slate-600' : playerColorDot(p.data?.color)"
-								/>
+								<Mascot v-if="p.name && parkFor(p)" :animal="parkFor(p)!.mascot" :token="parkFor(p)!.hex" class="size-7 shrink-0" />
+								<span v-else class="w-2 h-2 rounded-full shrink-0 bg-slate-600" />
 								<span class="text-sm" :class="p.name ? 'text-white' : 'text-slate-600'">
 									{{ p.name || "Waiting..." }}
 								</span>
+								<span v-if="p.name && parkFor(p)" class="text-xs text-slate-400">{{ parkFor(p)!.name }}</span>
 								<span v-if="p.id === 0" class="ml-auto text-xs text-slate-500">Host</span>
 							</li>
 						</ul>
@@ -927,22 +904,9 @@ onUnmounted(stopPolling);
 				class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
 				@click.self="closeJoinModal"
 			>
-				<div class="bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-xl max-w-sm w-full space-y-4">
-					<h3 class="text-lg font-semibold text-white">Pick your color</h3>
-					<div class="flex flex-wrap gap-2">
-						<button
-							v-for="c in joinModalAvailableColors"
-							:key="c"
-							type="button"
-							class="w-10 h-10 rounded-full border-2 transition-all shrink-0"
-							:class="[
-								joinModalColor === c ? 'border-white scale-110 ring-2 ring-white/50' : 'border-slate-600 hover:border-slate-500',
-								PLAYER_COLOR_TW[c],
-							]"
-							:title="c"
-							@click="joinModalColor = c"
-						/>
-					</div>
+				<div class="bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-4">
+					<h3 class="text-lg font-semibold text-white">Pick your park</h3>
+					<ParkPicker v-model="joinModalColor" :parks="joinModalAvailableColors" />
 					<div class="flex gap-2 pt-2">
 						<button
 							class="flex-1 py-2.5 bg-green-600 hover:bg-green-500 rounded-lg font-medium text-white transition-colors"

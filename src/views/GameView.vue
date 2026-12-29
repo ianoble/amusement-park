@@ -9,7 +9,8 @@ import { bestWalk, blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, mascotR
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement, type PlayerState } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
-import { mascotOf, PLAYER_HEX, TYPE_HEX } from '../components/theme';
+import Mascot from '../components/Mascot.vue';
+import { PARKS, TYPE_HEX } from '../components/theme';
 import ParkGrid from '../components/ParkGrid.vue';
 import RideShape from '../components/RideShape.vue';
 import RideStats from '../components/RideStats.vue';
@@ -59,7 +60,8 @@ const waitingFor = computed(() => acting.value.map(nameOf).join(', '));
 
 /** Nobody has a park to show until the maps are chosen. */
 const choosingMaps = computed(() => G.value.stage === 'setup' && !!mapPicker(G.value));
-const colorOf = (seat: string) => PLAYER_HEX[seats.value[seat]?.color ?? PLAYER_COLORS[Number(seat)]];
+const parkOf = (seat: string) => PARKS[seats.value[seat]?.color ?? PLAYER_COLORS[Number(seat)]];
+const colorOf = (seat: string) => parkOf(seat).hex;
 
 const status = computed(() => {
 	if (!isConnected.value) return reconnecting.value ? 'Rejoining the game…' : 'Connecting to the game server…';
@@ -298,8 +300,8 @@ onUnmounted(() => {
 		</div>
 
 		<main v-else class="mx-auto max-w-7xl space-y-4 p-4 max-lg:p-2 max-lg:pb-28">
-			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @done="closeGates" />
-			<Tracks :class="on('rivals')" :G="G" :name-of="nameOf" :color-of="colorOf" :acting="acting" />
+			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
+			<Tracks :class="on('rivals')" :G="G" :name-of="nameOf" :color-of="colorOf" :park-of="parkOf" :acting="acting" />
 
 			<VisionPanel :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
@@ -340,7 +342,7 @@ onUnmounted(() => {
 				<div class="min-w-0 space-y-4">
 				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="on('park')">
 					<div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-						<h2 class="font-bold max-lg:hidden" :style="{ color: colorOf(playerID) }">Your park</h2>
+						<h2 class="flex items-center gap-1.5 self-center font-bold" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-7" />{{ parkOf(playerID).name }}</h2>
 						<span v-if="G.stage === 'play'" class="text-sm lg:hidden">Week <strong>{{ me.week }}</strong></span>
 						<span v-if="!choosingMaps" class="text-sm">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
 						<span class="text-sm">Rating <strong class="text-amber-300">{{ me.rating }}</strong></span>
@@ -379,12 +381,13 @@ onUnmounted(() => {
 					</div>
 
 					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300" :class="mode && 'max-lg:hidden'"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
-					<p v-if="canWalk && !mode" class="mb-2 text-xs text-slate-300">{{ mascotOf(playerID).icon }} Do a job, lay path or advertise, and your {{ mascotOf(playerID).name.toLowerCase() }} {{ walkTo && cellKey(...walkTo) !== cellKey(...me.mascot!) ? 'walks to the dashed circle' : 'can walk along your paths' }}<template v-if="walkTips.length">: <strong class="text-emerald-300">${{ walkTips.length * CONFIG.mascotTip }} in tips</strong> from {{ walkTips.map((r) => r.ride).join(' and ') }}</template>. Tap a dot to choose where.</p>
+					<p v-if="canWalk && !mode" class="mb-2 text-xs text-slate-300">Do a job, lay path or advertise, and your {{ parkOf(playerID).mascot }} {{ walkTo && cellKey(...walkTo) !== cellKey(...me.mascot!) ? 'walks to the dashed circle' : 'can walk along your paths' }}<template v-if="walkTips.length">: <strong class="text-emerald-300">${{ walkTips.length * CONFIG.mascotTip }} in tips</strong> from {{ walkTips.map((r) => r.ride).join(' and ') }}</template>. Tap a dot to choose where.</p>
 					<ParkGrid
 						v-if="!choosingMaps"
 						class="mx-auto w-full max-w-[min(100%,68vh)]"
 						label="Your park"
 						:player="me"
+						:park="parkOf(playerID)"
 						:interactive="!!mode || canWalk"
 						:reach="mode ? undefined : mascotReach(me, CONFIG.mascotSteps)"
 						:walk-to="mode && !pathAfter ? undefined : walkTo"
@@ -399,7 +402,8 @@ onUnmounted(() => {
 				<div class="grid gap-4 sm:grid-cols-2" :class="[opponents.length === 3 && 'xl:grid-cols-3', on('rivals')]">
 					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
-							<h2 class="font-bold" :style="{ color: colorOf(o.id) }">{{ nameOf(o.id) }}</h2>
+							<h2 class="flex items-center gap-1.5 self-center font-bold" :style="{ color: colorOf(o.id) }"><Mascot :animal="parkOf(o.id).mascot" :token="colorOf(o.id)" class="size-7" />{{ nameOf(o.id) }}</h2>
+							<span class="text-sm text-slate-300">{{ parkOf(o.id).name }}</span>
 							<span v-if="botStyle(o.id)" class="text-sm text-slate-300">{{ botStyle(o.id)!.name }}. {{ botStyle(o.id)!.text }}.</span>
 							<span v-if="o.map && o.map !== 'Standard'" class="text-sm text-sky-200" :title="mapOf(o).text">{{ o.map }}</span>
 							<span class="text-sm">Rating {{ o.rating }}</span>
@@ -411,7 +415,7 @@ onUnmounted(() => {
 							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
 						</div>
 						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to be placed: {{ o.held.join(', ') }}</p>
-						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />
+						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" :park="parkOf(o.id)" />
 					</section>
 				</div>
 				</div>

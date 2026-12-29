@@ -2,9 +2,11 @@
 import { computed } from 'vue';
 import { CONFIG, SEASONS } from '../data/gameConfig';
 import type { ParkState } from '../logic/types';
+import Mascot from './Mascot.vue';
+import type { Park } from './theme';
 
 /** The shared calendar and rating track. */
-const props = defineProps<{ G: ParkState; nameOf: (s: string) => string; colorOf: (s: string) => string; acting: string[] }>();
+const props = defineProps<{ G: ParkState; nameOf: (s: string) => string; colorOf: (s: string) => string; parkOf: (s: string) => Park; acting: string[] }>();
 const players = computed(() => Object.values(props.G.players));
 const weeks = Array.from({ length: CONFIG.weeks }, (_, i) => i + 1);
 const quarters = CONFIG.weeks / CONFIG.quarterLength;
@@ -17,7 +19,7 @@ const maxRating = computed(() => Math.max(30, ...players.value.map((p) => Math.c
 			<h2 class="mb-1 text-sm font-semibold text-slate-300">Calendar</h2>
 			<div class="space-y-1">
 				<div v-for="p in players" :key="p.id" class="flex items-center gap-2">
-					<span class="w-20 shrink-0 truncate text-xs sm:w-28" :class="acting.includes(p.id) ? 'font-bold text-white' : 'text-slate-400'">{{ nameOf(p.id) }}</span>
+					<span class="flex w-20 shrink-0 items-center gap-1 text-xs sm:w-28" :class="acting.includes(p.id) ? 'font-bold text-white' : 'text-slate-400'"><Mascot :animal="parkOf(p.id).mascot" :token="parkOf(p.id).hex" class="size-5 shrink-0" /><span class="truncate">{{ nameOf(p.id) }}</span></span>
 					<div class="grid h-5 flex-1" :style="{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }" role="img" :aria-label="`${nameOf(p.id)} is at week ${p.week} of ${CONFIG.weeks}`">
 						<span
 							v-for="w in weeks"

@@ -3,10 +3,11 @@ import { computed } from 'vue';
 import { CONFIG, RIDES, type Circle } from '../data/gameConfig';
 import { cellKey, connectedPaths, ferryRuns, landmarkAt, lockedRows, mapOf } from '../logic/park';
 import type { Cell, PlacedRide, PlayerState } from '../logic/types';
-import { mascotOf, TYPE_HEX } from './theme';
+import Mascot from './Mascot.vue';
+import { TYPE_HEX, type Park } from './theme';
 
 /** One player's park. With `interactive`, squares report hover and clicks for placement. */
-const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string; /** Squares the mascot can walk to, and where it will. */ reach?: Cell[]; walkTo?: Cell }>();
+const props = defineProps<{ player: PlayerState; /** Whose mascot to draw. */ park?: Park; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string; /** Squares the mascot can walk to, and where it will. */ reach?: Cell[]; walkTo?: Cell }>();
 const emit = defineEmits<{ hover: [r: number, c: number]; pick: [r: number, c: number] }>();
 
 const { gridRows: ROWS, gridCols: COLS } = CONFIG;
@@ -176,9 +177,8 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<circle v-for="[r, c] in reach" :key="`w${r},${c}`" :cx="c + 0.5" :cy="r + 0.5" r="0.12" fill="#7c5a26" opacity="0.7" />
 			<circle :cx="walkTo[1] + 0.5" :cy="walkTo[0] + 0.5" r="0.4" fill="none" stroke="#be123c" stroke-width="0.09" stroke-dasharray="0.18 0.12" />
 		</g>
-		<g v-if="player.mascot" pointer-events="none">
-			<circle :cx="player.mascot[1] + 0.5" :cy="player.mascot[0] + 0.5" r="0.38" fill="#fff" stroke="#0b1220" stroke-width="0.06" />
-			<text :x="player.mascot[1] + 0.5" :y="player.mascot[0] + 0.68" text-anchor="middle" font-size="0.5" role="img" :aria-label="`Mascot: ${mascotOf(player.id).name}`">{{ mascotOf(player.id).icon }}</text>
+		<g v-if="player.mascot && park" pointer-events="none" role="img" :aria-label="`Mascot: ${park.mascot}`">
+			<Mascot :animal="park.mascot" :token="park.hex" :x="player.mascot[1] + 0.06" :y="player.mascot[0] + 0.06" width="0.88" height="0.88" />
 		</g>
 
 		<g v-if="ghost?.length" pointer-events="none">
