@@ -10,7 +10,7 @@ import { useAuth, syncSessionToServer, fetchServerSessions } from '../composable
 const props = defineProps<{ matchID: string }>();
 const router = useRouter();
 
-const { playerName, isLoggedIn, loginError, loading: authLoading, register, login } = useAuth();
+const { playerName, isLoggedIn, loginError, loading: authLoading, register, login, expire } = useAuth();
 const authMode = ref<'login' | 'register'>('login');
 const authName = ref('');
 const authPin = ref('');
@@ -28,6 +28,10 @@ onMounted(async () => {
 
 	if (isLoggedIn.value) {
 		const sessions = await fetchServerSessions();
+		if (!sessions) {
+			authName.value = expire();
+			return;
+		}
 		const match = sessions.find((s) => s.gameName === gameDef.id && s.matchID === props.matchID);
 		if (match) {
 			saveSession(gameDef.id, props.matchID, {

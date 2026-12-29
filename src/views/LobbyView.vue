@@ -20,7 +20,7 @@ const router = useRouter();
 // Auth
 // ---------------------------------------------------------------------------
 
-const { playerName, isLoggedIn, loginError, loading: authLoading, register, login, logout } = useAuth();
+const { playerName, isLoggedIn, loginError, loading: authLoading, register, login, logout, expire } = useAuth();
 const authMode = ref<"login" | "register">("login");
 const authName = ref("");
 const authPin = ref("");
@@ -43,8 +43,16 @@ function handleLogout() {
 	openGames.value = [];
 }
 
+function signInAgain() {
+	authName.value = expire();
+	authMode.value = "login";
+	myGames.value = [];
+	openGames.value = [];
+}
+
 async function restoreServerSessions() {
 	const sessions = await fetchServerSessions();
+	if (!sessions) return signInAgain();
 	for (const s of sessions) {
 		if (s.gameName !== gameDef.id) continue;
 		const existing = loadSession(gameDef.id, s.matchID);
@@ -231,7 +239,7 @@ async function createMatch() {
 				setupData: setupData.value,
 			}),
 		});
-		if (createRes.status === 403) throw new Error("Authentication required to create games");
+		if (createRes.status === 403) return signInAgain();
 		if (!createRes.ok) {
 			const body = await createRes.text();
 			let msg = "Server rejected match creation";

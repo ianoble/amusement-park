@@ -101,6 +101,14 @@ export function useAuth() {
 		localStorage.removeItem('bgf:playerName');
 	}
 
+	/** The server forgets sign-ins when it restarts. Signs out here too, and returns the name to fill in. */
+	function expire(): string {
+		const name = playerName.value;
+		logout();
+		loginError.value = 'The server restarted, so please sign in again.';
+		return name;
+	}
+
 	return {
 		playerToken,
 		playerName,
@@ -110,6 +118,7 @@ export function useAuth() {
 		register,
 		login,
 		logout,
+		expire,
 	};
 }
 
@@ -121,12 +130,14 @@ export interface ServerSession {
 	playerName: string;
 }
 
-export async function fetchServerSessions(): Promise<ServerSession[]> {
+/** Seats saved on the server, or null when it no longer knows this sign-in. */
+export async function fetchServerSessions(): Promise<ServerSession[] | null> {
 	if (!playerToken.value || isDevSession.value) return [];
 	try {
 		const res = await fetch(`${SERVER_URL}/auth/sessions`, {
 			headers: authHeaders(),
 		});
+		if (res.status === 401) return null;
 		if (!res.ok) return [];
 		const data = await res.json();
 		return data.sessions ?? [];
