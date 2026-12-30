@@ -16,8 +16,8 @@ const SPIKES = Array.from({ length: 26 }, (_, i) => {
 		<circle v-if="token" cx="50" cy="50" r="47" :fill="token" :stroke="INK" stroke-width="5" />
 		<g :transform="token ? 'translate(13 13) scale(0.74)' : undefined" :stroke="INK" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
 			<template v-if="animal === 'bear'">
-				<circle cx="22" cy="28" r="15" fill="#a8662f" /><circle cx="78" cy="28" r="15" fill="#a8662f" />
-				<circle cx="50" cy="55" r="38" fill="#a8662f" /><ellipse cx="50" cy="70" rx="17" ry="13" fill="#ffe9c4" stroke="none" />
+				<circle cx="22" cy="28" r="15" fill="#e0a95f" /><circle cx="78" cy="28" r="15" fill="#e0a95f" />
+				<circle cx="50" cy="55" r="38" fill="#e0a95f" /><ellipse cx="50" cy="70" rx="17" ry="13" fill="#ffe9c4" stroke="none" />
 			</template>
 			<template v-else-if="animal === 'rabbit'">
 				<ellipse cx="35" cy="24" rx="11" ry="24" fill="#fff" /><ellipse cx="65" cy="24" rx="11" ry="24" fill="#fff" />

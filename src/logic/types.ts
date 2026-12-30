@@ -2,9 +2,9 @@ import type { BaseGameState } from '@engine/client';
 import type { GuestType, Guests, HeadlinerId, MapId, SeasonJobId } from '../data/gameConfig';
 
 /** Each color is a park of its own. Red and blue were only offered in older matches. */
-export type PlayerColor = 'yellow' | 'purple' | 'green' | 'white' | 'lime' | 'teal' | 'brown' | 'gray' | 'red' | 'blue';
+export type PlayerColor = 'brown' | 'purple' | 'green' | 'white' | 'pink' | 'teal' | 'lime' | 'gray' | 'yellow' | 'red' | 'blue';
 /** The colors to choose from: the base game's four, then the expansion's. */
-export const PLAYER_COLORS: PlayerColor[] = ['yellow', 'purple', 'green', 'white', 'lime', 'teal', 'brown', 'gray'];
+export const PLAYER_COLORS: PlayerColor[] = ['brown', 'purple', 'green', 'white', 'pink', 'teal', 'lime', 'gray'];
 
 /** [row, col]; row 0 is the back of the park, the last row is the front (gate) edge. */
 export type Cell = [number, number];
