@@ -12,3 +12,10 @@
     @apply cursor-pointer rounded-lg border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40;
   }
 }
+
+/* Everything grows a little with the screen, so a big monitor isn't full of tiny text. */
+@media (width >= 64rem) {
+  html {
+    font-size: clamp(16px, 0.35vw + 10.5px, 24px);
+  }
+}

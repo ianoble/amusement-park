@@ -2,10 +2,10 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, HEADLINERS, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction, showDef } from '../logic/game';
+import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
+import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
@@ -15,6 +15,8 @@ import ParkGrid from '../components/ParkGrid.vue';
 import RideShape from '../components/RideShape.vue';
 import RideStats from '../components/RideStats.vue';
 import Tracks from '../components/Tracks.vue';
+import Scoreboard from '../components/Scoreboard.vue';
+import ShowsPanel from '../components/ShowsPanel.vue';
 import AuctionPanel from '../components/AuctionPanel.vue';
 import AuctionResults from '../components/AuctionResults.vue';
 import GuestDots from '../components/GuestDots.vue';
@@ -90,6 +92,13 @@ const status = computed(() => {
 	}
 });
 
+/** The longer version, for the bar across the top of a wide screen. */
+const prompt = computed(() => {
+	if (!myTurn.value) return status.value;
+	if (second.value) return `You've ${ACTION_DONE[G.value.acted!.action]}. Do 1 more action of a different kind, or end your turn.`;
+	return 'Your turn: do 1 or 2 different actions.';
+});
+
 // ---------------------------------------------------------------------------
 // Placing pieces
 // ---------------------------------------------------------------------------
@@ -123,6 +132,7 @@ watch([() => G.value?.stage, () => G.value?.auction?.lot, () => !!me.value?.carr
 function start(next: Mode) {
 	// The placement bar and the park are at the top of the park tab.
 	if (onPhone()) openTab('park');
+	else window.scrollTo({ top: 0, behavior: 'smooth' });
 	mode.value = next;
 	rotation.value = 0;
 	flipped.value = false;
@@ -265,10 +275,13 @@ onUnmounted(() => {
 
 <template>
 	<div class="min-h-screen bg-slate-950 text-slate-100">
-		<header class="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3 max-lg:px-3 max-lg:py-2">
+		<header class="z-30 flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-950 px-4 py-2 max-lg:px-3 lg:sticky lg:top-0 lg:h-14 lg:flex-nowrap">
 			<h1 class="text-lg font-bold" :class="loaded && 'max-lg:hidden'">{{ gameDef.displayName }}</h1>
-			<span v-if="loaded" class="text-sm text-slate-400 max-lg:flex-1">{{ ['play', 'auction'].includes(G.stage) ? `${season(G)}, season ${G.quarter} of ${SEASONS.length}` : G.stage === 'setup' ? 'Setup' : 'Grand Opening' }}</span>
-			<p class="flex-1 text-sm" :class="[loaded && !outdated && 'max-lg:hidden', myMove ? 'font-semibold text-emerald-300' : 'text-slate-300']" role="status">{{ status }}</p>
+			<span v-if="loaded" class="text-sm whitespace-nowrap text-slate-400 max-lg:flex-1">{{ ['play', 'auction'].includes(G.stage) ? `${season(G)}, season ${G.quarter} of ${SEASONS.length}` : G.stage === 'setup' ? 'Setup' : 'Grand Opening' }}</span>
+			<div class="flex min-h-10 flex-1 items-center justify-center gap-3 rounded-lg border px-3" :class="[loaded && !outdated && 'max-lg:hidden', myMove ? 'border-emerald-500 bg-emerald-950 font-semibold text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-300']">
+				<p role="status">{{ prompt }}</p>
+				<button v-if="second" type="button" class="btn shrink-0" @click="move('pass')">End turn</button>
+			</div>
 			<button v-if="supported && permission !== 'granted' && loaded" type="button" class="btn-quiet" @click="requestPermission">Notify me<span class="max-lg:hidden"> on my turn</span></button>
 			<router-link to="/" class="text-sm text-slate-400 hover:text-slate-200">Lobby</router-link>
 		</header>
@@ -280,9 +293,32 @@ onUnmounted(() => {
 			<router-link to="/" class="btn inline-block">Back to the lobby</router-link>
 		</div>
 
-		<main v-else class="mx-auto max-w-7xl space-y-4 p-4 max-lg:p-2 max-lg:pb-28">
+		<main v-else class="p-4 max-lg:p-2 max-lg:pb-28">
 			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
-			<Tracks :class="on('rivals')" :G="G" :name-of="nameOf" :color-of="colorOf" :park-of="parkOf" :acting="acting" />
+			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_47rem]'">
+			<!-- Always in view on a wide screen. On a phone these belong to the tabs. -->
+			<aside class="max-lg:contents lg:sticky lg:top-[4.5rem] lg:row-span-2 lg:max-h-[calc(100vh-5.5rem)] lg:space-y-3 lg:overflow-y-auto" aria-label="At a glance">
+				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:hidden">
+					<h2 class="mb-2 flex items-center gap-2 text-lg leading-none font-bold" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-9 shrink-0" />{{ parkOf(playerID).name }}</h2>
+					<dl class="grid grid-cols-3 gap-2 text-center">
+						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Cash</dt><dd class="text-xl font-bold text-emerald-300 tabular-nums">{{ choosingMaps ? '–' : `$${me.cash}` }}</dd></div>
+						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Rating</dt><dd class="text-xl font-bold text-amber-300 tabular-nums">{{ me.rating }}</dd></div>
+						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Seats</dt><dd class="text-xl font-bold tabular-nums">{{ openSeats(me) }}</dd></div>
+					</dl>
+					<p v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="mt-2 flex justify-between text-sm text-slate-300">Next preview day <strong class="text-emerald-300">${{ preview }}</strong></p>
+					<div v-if="G.stage !== 'over'" class="mt-2 text-sm text-slate-300">
+						<p class="flex justify-between">Guests in line <strong>{{ countGuests(me.line) }}/{{ CONFIG.lineLimit }}</strong></p>
+						<GuestDots class="mt-1" :guests="listGuests(me.line)" />
+					</div>
+					<p v-if="myVision" class="mt-2 border-t border-slate-800 pt-2 text-sm leading-snug"><strong class="text-fuchsia-200">{{ myVision.name }}</strong><span class="block text-xs text-slate-300">{{ myVision.text }}</span></p>
+				</section>
+				<Scoreboard :class="on('rivals')" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
+				<ShowsPanel :class="on('info')" :G="G" :name-of="nameOf" :park-of="parkOf" />
+			</aside>
+
+			<Tracks class="lg:col-span-2" :class="on('rivals')" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
+
+			<div class="max-lg:contents lg:min-w-0 lg:space-y-4">
 
 			<VisionPanel :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
@@ -311,33 +347,28 @@ onUnmounted(() => {
 			</section>
 			<AuctionPanel :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<OpeningPanel :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
-			<section v-if="(G.stage === 'auction' && G.auctionResults.length) || (showLastAuction && G.stage === 'play')" :class="on(G.stage === 'auction' ? 'park' : 'info')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-				<div class="flex items-center justify-between">
-					<h2 class="text-sm font-semibold text-slate-300">{{ G.stage === 'auction' ? 'Results so far' : 'Last auction' }}</h2>
-					<button v-if="G.stage !== 'auction'" type="button" class="btn-quiet" @click="resultsDismissed = G.quarter">Hide</button>
-				</div>
+			<section v-if="G.stage === 'auction' && G.auctionResults.length" :class="on('park')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+				<h2 class="text-sm font-semibold text-slate-300">Results so far</h2>
 				<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
 			</section>
 
-			<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
-				<div class="min-w-0 space-y-4">
 				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="on('park')">
-					<div class="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-						<h2 class="flex items-center gap-1.5 self-center font-bold" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-7" />{{ parkOf(playerID).name }}</h2>
+					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 lg:hidden">
+						<h2 class="flex items-center gap-1.5 leading-none font-bold lg:hidden" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-7" />{{ parkOf(playerID).name }}</h2>
 						<span v-if="G.stage === 'play'" class="text-sm lg:hidden">Week <strong>{{ me.week }}</strong></span>
-						<span v-if="!choosingMaps" class="text-sm">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
-						<span class="text-sm">Rating <strong class="text-amber-300">{{ me.rating }}</strong></span>
-						<span v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="text-sm">Next preview day <strong>${{ preview }}</strong></span>
-						<span class="text-sm">Seats <strong>{{ openSeats(me) }}</strong></span>
+						<span v-if="!choosingMaps" class="text-sm lg:hidden">Cash <strong class="text-emerald-300">${{ me.cash }}</strong></span>
+						<span class="text-sm lg:hidden">Rating <strong class="text-amber-300">{{ me.rating }}</strong></span>
+						<span v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="text-sm lg:hidden">Next preview day <strong>${{ preview }}</strong></span>
+						<span class="text-sm lg:hidden">Seats <strong>{{ openSeats(me) }}</strong></span>
 					</div>
 
-					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" :class="mode && 'max-lg:hidden'">
+					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm lg:hidden" :class="mode && 'max-lg:hidden'">
 						<span v-if="G.stage !== 'over'">Line {{ countGuests(me.line) }}/{{ CONFIG.lineLimit }} <GuestDots :guests="listGuests(me.line)" /></span>
 						<span v-if="myVision" class="text-fuchsia-200">Vision: <strong>{{ myVision.name }}</strong> <span class="text-xs text-slate-400">{{ myVision.text }}</span></span>
 					</div>
 
 					<!-- Below the park on phones, so it can grow without moving the park. -->
-					<div v-if="mode" class="sticky top-2 z-10 mb-2 flex min-h-12 max-lg:top-auto max-lg:bottom-24 max-lg:order-last max-lg:mt-2 max-lg:mb-0 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
+					<div v-if="mode" class="sticky top-[4.5rem] z-10 mb-2 flex min-h-12 max-lg:top-auto max-lg:bottom-24 max-lg:order-last max-lg:mt-2 max-lg:mb-0 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
 						<template v-if="mode.kind === 'ride' || mode.kind === 'piece'">
 							<strong class="text-sm">{{ mode.kind === 'ride' ? mode.ride : `${mode.piece} path` }}</strong>
 							<button type="button" class="btn-quiet" @click="rotation = (rotation + 1) % 4">Rotate<span class="max-lg:hidden"> (R)</span></button>
@@ -364,7 +395,7 @@ onUnmounted(() => {
 					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300" :class="mode && 'max-lg:hidden'"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
 					<ParkGrid
 						v-if="!choosingMaps"
-						class="mx-auto w-full max-w-[min(100%,68vh)]"
+						class="mx-auto w-full max-w-[min(100%,max(24rem,calc((100vh-14rem)*0.95)))]"
 						label="Your park"
 						:player="me"
 						:interactive="!!mode"
@@ -376,10 +407,10 @@ onUnmounted(() => {
 					/>
 				</section>
 
-				<div class="grid gap-4 sm:grid-cols-2" :class="[opponents.length === 3 && 'xl:grid-cols-3', on('rivals')]">
+				<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4" :class="on('rivals')">
 					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-						<div class="mb-2 flex flex-wrap items-baseline gap-x-3">
-							<h2 class="flex items-center gap-1.5 self-center font-bold" :style="{ color: colorOf(o.id) }"><Mascot :animal="parkOf(o.id).mascot" :token="colorOf(o.id)" class="size-7" />{{ nameOf(o.id) }}</h2>
+						<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+							<h2 class="flex items-center gap-1.5 leading-none font-bold" :style="{ color: colorOf(o.id) }"><Mascot :animal="parkOf(o.id).mascot" :token="colorOf(o.id)" class="size-7" />{{ nameOf(o.id) }}</h2>
 							<span class="text-sm text-slate-300">{{ parkOf(o.id).name }}</span>
 							<span v-if="botStyle(o.id)" class="text-sm text-slate-300">{{ botStyle(o.id)!.name }}. {{ botStyle(o.id)!.text }}.</span>
 							<span v-if="o.map && o.map !== 'Standard'" class="text-sm text-sky-200" :title="mapOf(o).text">{{ o.map }}</span>
@@ -395,15 +426,13 @@ onUnmounted(() => {
 						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />
 					</section>
 				</div>
-				</div>
+			</div>
 
-				<aside class="space-y-4">
-					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(!mode ? (['park', 'build'] as const) : (['build'] as const)))]">
-						<h2 class="text-sm font-semibold text-slate-300 max-lg:hidden">{{ second ? 'Your second action' : myTurn ? 'Do 1 or 2 different actions' : 'New rides' }}</h2>
-						<div v-if="second" class="flex items-center gap-3 rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:sticky lg:top-2 lg:z-10" role="status">
-							<p class="flex-1">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
-							<button type="button" class="btn shrink-0 max-lg:hidden" @click="move('pass')">End turn</button>
-						</div>
+				<!-- Two columns when there's room: what you can do, then what's for sale and the news. -->
+				<div class="max-lg:contents lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:grid min-[106rem]:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] min-[106rem]:items-start min-[106rem]:gap-4 min-[106rem]:space-y-0'">
+				<div class="max-lg:contents lg:space-y-4">
+					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(mode ? [] : (['park'] as const)), ...(me.held.length || isWinter(G) || second ? (['build'] as const) : []))]">
+						<p v-if="second" class="rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:hidden" role="status">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter keep their full rating at the Grand Opening. {{ me.renovations ? 'Once this winter, a new ride can replace one of your old ones.' : 'Your new-ride replacement is used. Rides you won can still replace old ones.' }}</p>
 						<Headliners :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
@@ -455,7 +484,12 @@ onUnmounted(() => {
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
 							</button>
 						</div>
-						<div :class="on('build')">
+					</section>
+
+				</div>
+				<div class="max-lg:contents lg:space-y-4">
+					<section v-if="G.stage === 'play'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
+						<h2 class="mb-1 text-sm font-semibold text-slate-300">New rides</h2>
 							<button
 								v-for="r in [...NEW_RIDES, ...STALLS]"
 								:key="r.name"
@@ -469,17 +503,6 @@ onUnmounted(() => {
 								<RideStats :ride="r.name" class="flex-1" />
 								<span class="text-right"><strong class="block text-emerald-300">${{ r.cost }}</strong><span class="text-xs text-slate-400">{{ RIDES[r.name].type === 'Stall' ? 'No limit' : G.supply[r.name] ? `${G.supply[r.name]} left` : 'Sold out' }}</span></span>
 							</button>
-						</div>
-					</section>
-
-					<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3" :class="on('info')">
-						<h2 class="mb-1 text-sm font-semibold text-slate-300">Grand Opening shows</h2>
-						<ul class="space-y-1 text-sm">
-							<li v-for="s in G.shows" :key="s" class="flex flex-wrap items-baseline justify-between gap-x-2">
-								<span>{{ s }} <span class="text-xs text-slate-400">{{ showDef(s).needed }} open {{ showDef(s).type }}</span></span>
-								<span class="text-xs tabular-nums text-slate-300">You: {{ openRides(me, showDef(s).type) }}<span v-for="o in opponents" :key="o.id" class="ml-2">{{ nameOf(o.id) }}: {{ openRides(o, showDef(s).type) }}</span></span>
-							</li>
-						</ul>
 					</section>
 
 					<section v-if="G.stage === 'play' || G.stage === 'setup'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3" :class="on('info')">
@@ -498,13 +521,22 @@ onUnmounted(() => {
 						</ul>
 					</section>
 
+					<section v-if="showLastAuction && G.stage === 'play'" :class="on('info')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<div class="flex items-center justify-between">
+							<h2 class="text-sm font-semibold text-slate-300">Last auction</h2>
+							<button type="button" class="btn-quiet" @click="resultsDismissed = G.quarter">Hide</button>
+						</div>
+						<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
+					</section>
+
 					<ParkLog :class="on('info')" :lines="G.log" :name-of="nameOf" :color-of="colorOf" />
 					<button v-if="G.stage === 'over'" type="button" class="btn" @click="downloadLog">Download playtest log</button>
-				</aside>
+				</div>
+				</div>
 			</div>
 
 			<GameOverPanel v-if="G.stage === 'over' && !resultsClosed" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @download="downloadLog" @close="resultsClosed = true" />
-			<section v-else-if="G.stage === 'over'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3"><h2 class="mb-1 text-sm font-semibold text-slate-300">Final scores</h2><OpeningScores :G="G" :order="ranking(G)" :name-of="nameOf" :color-of="colorOf" /></section>
+			<section v-else-if="G.stage === 'over'" class="mt-4 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><h2 class="mb-1 text-sm font-semibold text-slate-300">Final scores</h2><OpeningScores :G="G" :order="ranking(G)" :name-of="nameOf" :color-of="colorOf" /></section>
 		</main>
 
 		<nav v-if="loaded && !outdated" class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-700 bg-slate-950 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Game sections">

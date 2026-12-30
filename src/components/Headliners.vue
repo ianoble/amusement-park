@@ -5,6 +5,7 @@ import { checkMove } from '../logic/game';
 import { ridesWithSeats, seatsOn } from '../logic/guests';
 import type { ParkState } from '../logic/types';
 import GuestDots from './GuestDots.vue';
+import JobCard from './JobCard.vue';
 
 /** The Headliner cards on offer in winter. Some need a ride or guests chosen first. */
 const props = defineProps<{ G: ParkState; me: string; myTurn: boolean }>();
@@ -45,20 +46,33 @@ function done(id: HeadlinerId, choice: unknown) {
 		<p class="text-xs text-slate-300">There's only one of each. Take one and nobody else can have it.</p>
 		<p v-if="p.jobs.length" class="text-xs text-emerald-300">Yours: {{ p.jobs.map((id) => HEADLINERS.find((j) => j.id === id)!.name).join(', ') }}</p>
 		<p v-if="!cards.length" class="text-sm text-slate-400">Every card has been taken.</p>
-		<div v-for="j in cards" :key="j.id" class="rounded-lg border border-slate-700 p-2 text-sm">
-			<div class="flex items-start gap-2">
-				<div class="flex-1"><strong>{{ j.name }}</strong><span class="ml-2 text-xs text-slate-400">{{ j.weeks }} wk, {{ j.cost ? `$${j.cost}` : 'free' }}</span><span class="block text-xs text-slate-300">{{ j.text }}.</span>
-					<span v-if="myTurn && blocked(j)" class="block text-xs text-red-300">{{ blocked(j) }}</span>
-				</div>
-				<button type="button" class="btn-quiet" :disabled="!myTurn || !!blocked(j)" @click="start(j)">{{ needsRide(j.id) || j.id === 'posters' ? 'Choose' : 'Do it' }}</button>
-			</div>
-			<div v-if="choosing === j.id && needsRide(j.id)" class="mt-2 flex flex-wrap gap-1">
-				<button v-for="r in ridesWithSeats(p)" :key="r.uid" type="button" class="btn-quiet text-xs" @click="done(j.id, r.uid)">{{ r.ride }} ({{ seatsOn(p, r) }} seat{{ seatsOn(p, r) === 1 ? '' : 's' }})</button>
-			</div>
-			<div v-if="choosing === j.id && j.id === 'posters'" class="mt-2 flex flex-wrap items-center gap-1">
+		<div class="grid grid-cols-3 gap-2">
+			<JobCard
+				v-for="j in cards"
+				:id="j.id"
+				:key="j.id"
+				night
+				:name="j.name"
+				:weeks="j.weeks"
+				:cost="j.cost"
+				:text="j.text"
+				:problem="myTurn ? blocked(j) : null"
+				:action="needsRide(j.id) || j.id === 'posters' ? 'Choose' : 'Do it'"
+				:label="`${needsRide(j.id) || j.id === 'posters' ? 'Choose for' : 'Book'}: ${j.name}`"
+				:disabled="!myTurn || !!blocked(j)"
+				:open="choosing === j.id"
+				@choose="start(j)"
+			/>
+		</div>
+		<div v-if="choosing && myTurn && G.headliners.includes(choosing)" class="flex flex-wrap items-center gap-1 rounded-lg border border-amber-300 bg-slate-950 p-2 text-sm">
+			<p class="w-full font-semibold">{{ choosing === 'posters' ? `Pick ${needed} guests` : 'Pick a ride' }}</p>
+			<template v-if="needsRide(choosing)">
+				<button v-for="r in ridesWithSeats(p)" :key="r.uid" type="button" class="btn-quiet text-xs" @click="done(choosing!, r.uid)">{{ r.ride }} ({{ seatsOn(p, r) }} seat{{ seatsOn(p, r) === 1 ? '' : 's' }})</button>
+			</template>
+			<template v-else>
 				<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border p-1" :class="posters.includes(i) ? 'border-emerald-400 bg-emerald-950' : 'border-slate-700'" :aria-pressed="posters.includes(i)" :aria-label="`Take ${t}`" @click="toggle(i)"><GuestDots :guests="[t]" /></button>
 				<button type="button" class="btn" :disabled="picks.length !== needed" @click="done('posters', picks)">Take {{ needed }}</button>
-			</div>
+			</template>
 		</div>
 	</div>
 </template>
