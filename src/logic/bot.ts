@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, pathPiece, placedCells, previewPark, ridesBeside, shapeCells, wornRide } from './park';
+import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, ridesBeside, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -64,6 +64,17 @@ const RESTORE_FROM = 3;
 
 /** Least a job has to be worth for each week. Resting earns $1. */
 const JOB_WORTH = 0.35;
+
+/** How many new path squares away ground can be and still count as room to grow. */
+const ROOM_REACH = 8;
+/** Rating a bot would give up to keep each of those squares. */
+const ROOM = 0.15;
+/** Rating that the snuggest spot is worth on its own. */
+const TIGHT = 0.5;
+/** The best few rides to check for that. */
+const OPTIONS_CHECKED = 3;
+/** Taken off a used ride's worth for each path square it would need first. */
+const DISTANCE = 0.4;
 
 /** Dollars are worth about this much rating. */
 const DOLLAR = 0.25;
@@ -151,6 +162,74 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 	return best;
 }
 
+/** Every spot with room for the ride, whether or not a path reaches it yet. */
+function openSpots(p: PlayerState, ride: string): { placement: Placement; cells: Cell[] }[] {
+	const taken = occupied(p);
+	for (const k of openWater(p, ride)) taken.delete(k);
+	const out: { placement: Placement; cells: Cell[] }[] = [];
+	for (const { rotation, flipped, cells: shape } of orientations(RIDES[ride].shape))
+		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
+			for (let col = 0; col < CONFIG.gridCols; col++) {
+				const cells = shape.map(([r, c]): Cell => [r + row, c + col]);
+				if (cells.every(([r, c]) => r < CONFIG.gridRows && c < CONFIG.gridCols && !taken.has(cellKey(r, c)))) out.push({ placement: { row, col, rotation, flipped }, cells });
+			}
+	return out;
+}
+
+/** Open ground that a few more path squares could reach. */
+function roomLeft(p: PlayerState): number {
+	const taken = occupied(p);
+	return [...pathsNeeded(p)].filter(([k, n]) => n <= ROOM_REACH && !taken.has(k)).length;
+}
+
+/** Like bestSpot, but gives up a little rating rather than wall off the rest of the park. */
+function roomySpot(p: PlayerState, ride: string): { placement: Placement; lost: number } | null {
+	const connected = connectedPaths(p);
+	const tight = bestSpot(p, ride);
+	const before = roomLeft(p);
+	let best: { placement: Placement; lost: number; score: number } | null = null;
+	for (const { placement, cells } of openSpots(p, ride)) {
+		if (!RIDES[ride].noPath && !cells.flatMap(neighbours).some((c) => connected.has(cellKey(...c)))) continue;
+		if (checkRide(p, ride, cells) !== true) continue;
+		const after = previewPark(p, { ride, cells });
+		const same = tight && (['row', 'col', 'rotation', 'flipped'] as const).every((k) => tight.placement[k] === placement[k]);
+		// Ground it stands on is put to use, so only count what it cuts off.
+		const lost = Math.max(0, before - roomLeft(after) - cells.length);
+		const score = after.rating - p.rating - lost * ROOM + (same ? TIGHT : 0);
+		if (!best || score > best.score) best = { placement, lost, score };
+	}
+	return best;
+}
+
+/** Fewest new path squares that would open a ride with these cells. */
+const squaresTo = (needed: Map<string, number>, cells: Cell[]) => Math.min(...cells.flatMap(neighbours).map((c) => needed.get(cellKey(...c)) ?? Infinity));
+
+/** The ride and spot that take the least path to reach, when nothing fits beside the path as it is. */
+function nearestSpot(p: PlayerState, rides: string[]): { ride: string; cells: Cell[]; squares: number } | null {
+	const needed = pathsNeeded(p);
+	let best: { ride: string; cells: Cell[]; squares: number } | null = null;
+	for (const ride of rides)
+		for (const { cells } of openSpots(p, ride)) {
+			const squares = squaresTo(needed, cells);
+			if (squares < (best?.squares ?? Infinity)) best = { ride, cells, squares };
+		}
+	return best;
+}
+
+/** The path that gets closest to the nearest spot for one of these rides. */
+function wayOut(p: PlayerState, rides: string[], plans: PathPlan[], weeksLeft: number): PathPlan | null {
+	const target = nearestSpot(p, rides);
+	if (!target || Math.ceil(target.squares / CONFIG.loosePerAction) + RIDES[target.ride].weeks > weeksLeft) return null;
+	const site = new Set(target.cells.map((c) => cellKey(...c)));
+	let best: { plan: PathPlan; squares: number } | null = null;
+	for (const plan of plans) {
+		if (plan.cells.some((c) => site.has(cellKey(...c)))) continue;
+		const squares = squaresTo(pathsNeeded(previewPark(p, { cells: plan.cells })), target.cells);
+		if (squares < (best?.squares ?? target.squares)) best = { plan, squares };
+	}
+	return best?.plan ?? null;
+}
+
 /** Best way to put a won ride where one of ours stands, and the ride's worth it would cost us. */
 function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Placement; gain: number; lost: number } | null {
 	let best: { placement: Placement; gain: number; lost: number } | null = null;
@@ -222,9 +301,16 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	const lay = ({ move, args, cells }: PathPlan): BotMove => ({ move, args: [...args, bestWalk(previewPark(me, { cells }))] });
 	if (!me.paths.length) return lay(pathPlans(G, me, rand)[0]);
 
-	if (isWinter(G)) return winterPlan(G, me, style);
 	const weeksLeft = CONFIG.weeks - me.week;
 	const cash = me.cash ?? 0;
+	if (isWinter(G)) {
+		const plan = winterPlan(G, me, style);
+		if (plan.move !== 'rest') return plan;
+		// Nothing left to do inside the park, so try to open up some more of it.
+		const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= cash).map((r) => r.name)];
+		const out = me.paths.length && (countGuests(me.line) || wants.length) ? wayOut(me, wants, pathPlans(G, me, rand), weeksLeft) : null;
+		return out ? lay(out) : plan;
+	}
 	const ok = (m: BotMove) => checkMove(G, me.id, m.move, m.args) === true;
 
 	// Fill the line first when there are seats standing empty.
@@ -263,17 +349,31 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	}
 	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
 	options.sort((a, b) => b.score - a.score);
-	if (options.length) return options[0].m;
+	if (options.length) {
+		// Before settling on one, check whether it would wall off the rest of the park.
+		const checked = options.slice(0, OPTIONS_CHECKED).map(({ m, score }) => {
+			const ride = String(m.args[0]);
+			// A swap has to stay on the ride it replaces.
+			if (overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
+			const roomy = roomySpot(me, ride);
+			return roomy ? { m: { move: m.move, args: [ride, roomy.placement] }, score: score - (roomy.lost * ROOM) / RIDES[ride].weeks ** style.hurry } : { m, score };
+		});
+		return checked.sort((a, b) => b.score - a.score)[0].m;
+	}
 	// Something affordable or waiting has nowhere to go: extend the path.
 	const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= (me.cash ?? 0)).map((r) => r.name)].filter((r) => RIDES[r].weeks < weeksLeft);
 	if (wants.length) {
-		const plans = pathPlans(G, me, rand).slice(0, PLANS_TRIED);
+		const all = pathPlans(G, me, rand);
+		const plans = all.slice(0, PLANS_TRIED);
 		const plan = plans.find(({ cells }) => {
 			const after = previewPark(me, { cells });
 			return wants.some((r) => bestSpot(after, r));
 		});
 		if (plan) return lay(plan);
 		if (job && job.score >= JOB_WORTH) return job.m;
+		// It takes more than one path to get to the next good spot.
+		const out = wayOut(me, wants, all, weeksLeft);
+		if (out) return lay(out);
 		// Nothing fits yet, but there's still ground to open up.
 		if (plans[0]?.score > 4) return lay(plans[0]);
 	}
@@ -409,7 +509,8 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 		const worth = (ride: string) => {
 			const swap = bestSpot(me, ride) ? null : bestSwap(G, me, ride);
 			const value = rideValue(G, ride) + appeal(G, me, ride, style);
-			return ((style.bids ?? 1) * Math.max(0, bestSpot(me, ride) ? value : swap ? value - swap.lost : 0)) / DOLLAR / 2;
+			const far = bestSpot(me, ride) ? 0 : (nearestSpot(me, [ride])?.squares ?? Infinity) * DISTANCE;
+			return ((style.bids ?? 1) * Math.max(0, value - Math.min(far, swap?.lost ?? Infinity))) / DOLLAR / 2;
 		};
 		if (G.auction.lot == null) {
 			const lots = G.lots.map((l, i) => ({ i, l })).filter(({ l }) => l.status === 'open');
