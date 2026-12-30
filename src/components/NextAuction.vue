@@ -6,7 +6,7 @@ import RideShape from './RideShape.vue';
 import { TYPE_HEX } from './theme';
 
 /** The used rides coming up for auction, as cards, so everyone can plan around them. */
-defineProps<{ G: ParkState }>();
+defineProps<{ G: ParkState; wide: boolean }>();
 const squares = (ride: string) => RIDES[ride].shape.join('').split('X').length - 1;
 /** One scale for nearly every ride. Only very long ones shrink to fit. */
 const cell = (ride: string) => Math.min(16, 80 / RIDES[ride].shape[0].length, 64 / RIDES[ride].shape.length);
@@ -19,7 +19,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 			<h2 class="text-sm font-semibold text-slate-300">Next auction</h2>
 			<p class="text-xs text-slate-300">Week {{ quarterLine(G) }}</p>
 		</div>
-		<ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-3">
+		<ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-3" :class="wide && (G.lots.length % 3 ? 'min-[106rem]:grid-cols-4' : 'min-[106rem]:grid-cols-3')">
 			<li v-for="(l, i) in G.lots" :key="i" class="flex flex-col overflow-hidden rounded-xl border-2 border-slate-950 bg-[#fff3dc] text-slate-900 shadow-lg shadow-black/40">
 				<div class="flex items-center gap-2 px-2.5 py-1.5" :style="{ background: TYPE_HEX[RIDES[l.ride].type] }">
 					<h3 class="min-w-0 flex-1 leading-tight font-bold" :class="RIDES[l.ride].type === 'Thrill' && 'text-white'">{{ l.ride }}<span class="block text-xs font-semibold">{{ RIDES[l.ride].type }}</span></h3>

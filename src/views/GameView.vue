@@ -301,9 +301,9 @@ onUnmounted(() => {
 		<main v-else class="p-4 max-lg:p-2 max-lg:pb-28">
 			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
 			<RivalPark v-if="viewing != null" v-model="viewing" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :style-for="botStyle" />
-			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_47rem]'">
+			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_25rem_21rem]'">
 			<!-- Always in view on a wide screen. On a phone these belong to the tabs. -->
-			<aside class="max-lg:contents lg:sticky lg:top-[4.5rem] lg:row-span-2 lg:max-h-[calc(100vh-5.5rem)] lg:space-y-3 lg:overflow-y-auto" aria-label="At a glance">
+			<aside class="max-lg:contents lg:sticky lg:top-[4.5rem] lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:max-h-[calc(100vh-5.5rem)] lg:space-y-3 lg:overflow-y-auto" aria-label="At a glance">
 				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:hidden">
 					<h2 class="mb-2 flex items-center gap-2 text-lg leading-none font-bold" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-9 shrink-0" />{{ parkOf(playerID).name }}</h2>
 					<dl class="grid grid-cols-3 gap-2 text-center">
@@ -322,9 +322,9 @@ onUnmounted(() => {
 				<ShowsPanel :class="on('info')" :G="G" :name-of="nameOf" :park-of="parkOf" />
 			</aside>
 
-			<Tracks class="lg:col-span-2" :class="on('rivals')" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
+			<Tracks class="lg:col-start-2 lg:col-end-4 lg:row-start-1" :class="[on('rivals'), G.stage === 'play' && 'min-[106rem]:col-end-5']" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
 
-			<div class="max-lg:contents lg:min-w-0 lg:space-y-4">
+			<div class="max-lg:contents lg:col-start-2 lg:row-start-2 lg:min-w-0 lg:space-y-4">
 
 			<VisionPanel :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
@@ -413,12 +413,14 @@ onUnmounted(() => {
 					/>
 				</section>
 
-				<NextAuction v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" :class="on('info')" :G="G" />
 			</div>
 
+			<!-- Under the park, and under the actions too when they sit beside it. -->
+			<NextAuction v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" class="lg:col-start-2 lg:row-start-3" :class="[on('info'), G.stage === 'play' && 'min-[106rem]:col-end-4']" :G="G" :wide="G.stage === 'play'" />
+
 				<!-- Two columns when there's room: what you can do, then what's for sale and the news. -->
-				<div class="max-lg:contents lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:grid min-[106rem]:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] min-[106rem]:items-start min-[106rem]:gap-4 min-[106rem]:space-y-0'">
-				<div class="max-lg:contents lg:space-y-4">
+				<div class="max-lg:contents lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:contents min-[106rem]:space-y-0'">
+				<div v-if="G.stage === 'play'" class="max-lg:contents lg:space-y-4 min-[106rem]:col-start-3 min-[106rem]:row-start-2">
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(mode ? [] : (['park'] as const)), ...(me.held.length || isWinter(G) || second ? (['build'] as const) : []))]">
 						<p v-if="second" class="rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:hidden" role="status">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
@@ -475,7 +477,7 @@ onUnmounted(() => {
 					</section>
 
 				</div>
-				<div class="max-lg:contents lg:space-y-4">
+				<div class="max-lg:contents lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:col-start-4 min-[106rem]:row-span-2 min-[106rem]:row-start-2'">
 					<section v-if="G.stage === 'play'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">New rides</h2>
 							<button
