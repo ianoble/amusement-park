@@ -15,6 +15,7 @@ import ParkGrid from '../components/ParkGrid.vue';
 import RideShape from '../components/RideShape.vue';
 import RideStats from '../components/RideStats.vue';
 import Tracks from '../components/Tracks.vue';
+import NextAuction from '../components/NextAuction.vue';
 import RivalPark from '../components/RivalPark.vue';
 import Scoreboard from '../components/Scoreboard.vue';
 import ShowsPanel from '../components/ShowsPanel.vue';
@@ -412,6 +413,7 @@ onUnmounted(() => {
 					/>
 				</section>
 
+				<NextAuction v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" :class="on('info')" :G="G" />
 			</div>
 
 				<!-- Two columns when there's room: what you can do, then what's for sale and the news. -->
@@ -494,17 +496,6 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play' || G.stage === 'setup'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3" :class="on('info')">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">Town</h2>
 						<p class="flex flex-wrap items-center gap-2 text-sm"><GuestDots :guests="G.town" /><span class="text-xs text-slate-400">{{ G.bagLeft }} more in the bag</span></p>
-					</section>
-
-					<section v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3" :class="on('info')">
-						<h2 class="mb-1 text-sm font-semibold text-slate-300">Next auction, week {{ quarterLine(G) }}</h2>
-						<ul class="space-y-2 text-sm">
-							<li v-for="(l, i) in G.lots" :key="i" class="flex items-center gap-3">
-								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="l.ride" :cell="6" /></span>
-								<RideStats :ride="l.ride" class="flex-1" />
-								<span class="text-right text-xs text-slate-400">min ${{ RIDES[l.ride].minBid }}<span v-if="l.hot" class="block font-semibold text-orange-400">Hot</span></span>
-							</li>
-						</ul>
 					</section>
 
 					<section v-if="showLastAuction && G.stage === 'play'" :class="on('info')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
