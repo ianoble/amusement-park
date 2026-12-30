@@ -1,5 +1,5 @@
 /** Seating guests: preview days, the morning of the Grand Opening, and visions. */
-import { CONFIG, GUEST_TYPES, RIDES, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
 import type { PlacedRide, PlayerState, PreviewResult } from './types';
 
 export const noGuests = (): Guests => ({ Family: 0, Thrill: 0, Water: 0, Charm: 0 });
@@ -62,8 +62,8 @@ export function previewDay(p: PlayerState): PreviewResult {
 /** What one ride scores in the morning. */
 export function morningScore(p: PlayerState, r: PlacedRide, guests: GuestType[], players: number): { rating: number; cash: number } {
 	const own = guests.filter((t) => RIDES[r.ride].anyGuest || t === RIDES[r.ride].type).length;
-	const full = guests.length === seatsOn(p, r) ? RIDES[r.ride].seats - 1 : 0;
-	return { rating: own + full + (p.crewed === r.uid ? guests.length : 0) + (full && p.jobs.includes('photos') ? 1 : 0), cash: (guests.length - own) * CONFIG.wrongColorCash[players] };
+	const full = guests.length === seatsOn(p, r) ? (RIDES[r.ride].seats - 1) * CONFIG.fullSeatRating : 0;
+	return { rating: own * CONFIG.ownColorRating + full + (p.crewed === r.uid ? guests.length * HEADLINER.crew : 0) + (full && p.jobs.includes('photos') ? HEADLINER.photos : 0), cash: (guests.length - own) * CONFIG.wrongColorCash[players] };
 }
 
 /** Whether this seating achieves a vision. */
@@ -94,5 +94,5 @@ export function suggestSeating(p: PlayerState, players: number): Seating {
 		return v && countGuests(on) === seats ? 1 : 0;
 	};
 	const total = (s: Seating) => ridesWithSeats(p).reduce((n, r) => n + base(r, tally(s[r.uid] ?? [])), 0) + (meetsVision(p, p.vision, s) ? CONFIG.visionRating * 100 : 0);
-	return [0, 150, 1000].map((weight) => bestFill(p, (r, on, seats) => base(r, on) + weight * lean(r, on, seats))).reduce((a, b) => (total(b) > total(a) ? b : a));
+	return [0, 300, 2000].map((weight) => bestFill(p, (r, on, seats) => base(r, on) + weight * lean(r, on, seats))).reduce((a, b) => (total(b) > total(a) ? b : a));
 }

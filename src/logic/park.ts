@@ -185,7 +185,8 @@ export function refreshPark(p: PlayerState): void {
 		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
 		const middle = def.middle && middleFilled(r.cells, (k) => owner.has(k) || landmarkAt(p).get(k) === 'Tree') ? def.middle : 0;
 		const paint = (p.painted ?? []).includes(r.uid) ? SEASON_JOB.paint : 0;
-		r.rating = r.open ? def.rating + paint + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0) : 0;
+		const times = r.debut ? CONFIG.winterRating : 1;
+		r.rating = r.open ? times * (def.rating + paint + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0)) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
@@ -316,7 +317,7 @@ export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[];
 	}
 	if (add.ride) copy.circleRating += newCircles(p, add.cells).reduce((n, c) => n + (c.rating ?? 0), 0);
 	if (add.ride) copy.rides = copy.rides.filter((r) => !overlappedRides(copy, add.ride!, add.cells).includes(r));
-	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, built: true, open: false, rating: 0, income: 0 });
+	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, built: true, debut: p.renovating, open: false, rating: 0, income: 0 });
 	refreshPark(copy);
 	return copy;
 }

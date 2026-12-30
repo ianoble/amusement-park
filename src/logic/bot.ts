@@ -82,7 +82,10 @@ const DOLLAR = 0.25;
 /** The share of a used ride's worth that bots bid, so that prices stay close to those of similar new rides. */
 const BID_SHARE = 0.7;
 
-/** Rough worth in rating points: half the rating survives, plus seats and the preview days still to come. */
+/** Everything from winter on scores double, so there a bot counts 2 rating as 1 point. */
+const points = (p: PlayerState, rating: number) => (p.renovating ? rating / 2 : rating);
+
+/** Rough worth in points (2 rating on opening day): a ride's rating counts double if it opens in winter, plus seats and the preview days still to come. */
 function rideValue(G: ParkState, ride: string): number {
 	const def = RIDES[ride];
 	// An auction comes after the season's preview day, so that one has already paid out.
@@ -153,7 +156,7 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 				if (cells.some(([r, c]) => blocked(r, c)) || (touching && !cells.some((c) => touching.has(cellKey(...c))))) continue;
 				const edge = cells.flatMap(neighbours);
 				if (!allowClosed && !RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
-				const gain = previewPark(p, { ride, cells }).rating - p.rating;
+				const gain = points(p, previewPark(p, { ride, cells }).rating - p.rating);
 				// Path frontage is what runs out first, so use as little as possible.
 				const frontage = edge.filter((c) => connected.has(cellKey(...c))).length;
 				const snug = edge.filter(([r, c]) => blocked(r, c)).length - 4 * frontage - (cells.some((c) => ahead.has(cellKey(...c))) ? 6 : 0);
@@ -195,7 +198,7 @@ function roomySpot(p: PlayerState, ride: string): { placement: Placement; lost: 
 		const same = tight && (['row', 'col', 'rotation', 'flipped'] as const).every((k) => tight.placement[k] === placement[k]);
 		// Ground it stands on is put to use, so only count what it cuts off.
 		const lost = Math.max(0, before - roomLeft(after) - cells.length);
-		const score = after.rating - p.rating - lost * ROOM + (same ? TIGHT : 0);
+		const score = points(p, after.rating - p.rating) - lost * ROOM + (same ? TIGHT : 0);
 		if (!best || score > best.score) best = { placement, lost, score };
 	}
 	return best;
@@ -240,8 +243,8 @@ function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Plac
 		if (!spot || checkRide(p, ride, placedCells(ride, spot.placement)) !== true) continue;
 		const def = RIDES[old.ride];
 		// In winter, compare what the old ride would still score with what the new one will.
-		const lost = isWinter(G) ? def.seats * 1.2 + old.rating * (old.debut ? 1 : 0.5) : rideValue(G, old.ride) + (old.rating - def.rating) / 2;
-		const gain = spot.gain + (isWinter(G) ? old.rating : 0);
+		const lost = isWinter(G) ? def.seats * 1.2 + points(p, old.rating) : rideValue(G, old.ride) + (old.rating - def.rating) / 2;
+		const gain = spot.gain + (isWinter(G) ? points(p, old.rating) : 0);
 		const keep = isWinter(G) ? 1 : 0.5;
 		if (!best || gain * keep - lost > best.gain * keep - best.lost) best = { placement: spot.placement, gain, lost };
 	}
@@ -462,7 +465,7 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 			const worth: Record<HeadlinerId, number> = {
 				crew: bySeats[0] ? Math.min(line, seatsOn(me, bySeats[0])) : 0,
 				train: 1.2,
-				parade: HEADLINER.parade,
+				parade: HEADLINER.parade / 2,
 				posters: line + HEADLINER.posters <= CONFIG.lineLimit ? picks.filter((t) => wanted(me, t) > 0).length + (line < seats ? 0.4 : 0) : 0,
 				tickets: line * WINTER_DOLLAR,
 				sponsor: 2 * WINTER_DOLLAR * GUEST_TYPES.filter((t) => me.rides.some((r) => r.open && RIDES[r.ride].type === t)).length,

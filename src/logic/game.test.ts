@@ -586,9 +586,9 @@ describe('Headliners', () => {
 		g.must(a, 'seatGuests', { c: ['Water', 'Water'] });
 		const s = g.p(a).score!;
 		// 2 matches, a full ride and its photos; a stall and 3 guests sent home.
-		expect([s.morning, s.headliners]).toEqual([4, 2 + 3]);
+		expect([s.morning, s.headliners]).toEqual([8, 4 + 6]);
 		// The first 2 walk-ins (Charm, Water) go to a, though b has seats for both.
-		expect([s.walkIns, g.p(b).score!.walkIns]).toEqual([4, 0]);
+		expect([s.walkIns, g.p(b).score!.walkIns]).toEqual([8, 0]);
 		expect(g.G().stage).toBe('opening');
 		// Not enough Thrill rides for the Stunt Show, but the barge will do.
 		g.must(a, 'commitShows', { 'Stunt Show': 1 });
@@ -596,16 +596,18 @@ describe('Headliners', () => {
 });
 
 describe('Big Debut', () => {
-	it('keeps the full rating of a ride finished in winter', () => {
+	it('doubles the rating of a ride finished in winter', () => {
 		const g = winterGame();
 		const a = g.cur();
 		const before = g.p(a).rating;
 		g.must(a, 'build', 'Drop Tower', at(6, 5));
 		const ride = g.p(a).rides.find((r) => r.ride === 'Drop Tower')!;
-		expect([ride.open, ride.debut]).toEqual([true, true]);
+		expect([ride.open, ride.debut, ride.rating]).toEqual([true, true, 2 * 2]);
+		expect(g.p(a).rating).toBe(before + ride.rating);
 		g.finishQuarter();
-		expect(g.p(a).score!.start).toBe(Math.ceil(before / 2) + ride.rating);
-		expect(g.p(g.other(a)).score!.start).toBe(Math.ceil(before / 2));
+		// Nothing is halved when the day starts.
+		expect(g.p(a).score!.start).toBe(before + ride.rating);
+		expect(g.p(g.other(a)).score!.start).toBe(before);
 	});
 	it('lets new rides replace old ones, but only in winter', () => {
 		const g = winterGame();
@@ -639,8 +641,8 @@ describe('Grand Opening', () => {
 		});
 		g.finishQuarter();
 		expect(g.G().stage).toBe('morning');
-		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, halved, plus 3 for the Light parade.
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([8, 5]);
+		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, plus 6 for the Light parade.
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([16, 10]);
 		expect(actors(g.G()).sort()).toEqual(['0', '1']);
 		expect(g.act(a, 'seatGuests', { a: ['Charm', 'Charm'] })).toBe(false);
 		expect(g.act(a, 'seatGuests', { a: ['Thrill'] })).toBe(false);
@@ -649,10 +651,10 @@ describe('Grand Opening', () => {
 		g.must(a, 'seatGuests', { a: ['Charm'], b: ['Charm'], c: ['Water', 'Family'] });
 		expect(g.act(a, 'seatGuests', {})).toBe(false);
 		// 3 matches and a full Log Flume.
-		expect([g.p(a).score!.morning, g.p(a).cash, g.p(a).visionMet]).toEqual([4, 11, false]);
+		expect([g.p(a).score!.morning, g.p(a).cash, g.p(a).visionMet]).toEqual([8, 11, false]);
 		g.must(b, 'seatGuests', { a: ['Family'] });
 		// a's one waiting guest has to go to b. Seats are empty again after the morning.
-		expect([g.p(a).score!.walkIns, g.p(b).score!.wanderers, countGuests(g.p(a).line)]).toEqual([0, 1, 0]);
+		expect([g.p(a).score!.walkIns, g.p(b).score!.wanderers, countGuests(g.p(a).line)]).toEqual([0, 2, 0]);
 		expect(g.G().stage).toBe('opening');
 		expect(g.act(a, 'commitShows', { 'Stunt Show': 1 })).toBe(false);
 		expect(g.act(a, 'commitShows', { Fireworks: 6, 'Splash Party': 6 })).toBe(false);
@@ -660,8 +662,8 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 5, headliners: 3, morning: 4, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([15, 5 + 1 + 3]);
+		expect(g.p(a).score).toEqual({ start: 10, headliners: 6, morning: 8, walkIns: 0, wanderers: 0, shows: 6, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([30, 10 + 2 + 6]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {
@@ -673,8 +675,8 @@ describe('Grand Opening', () => {
 		g.finishQuarter();
 		g.tweak((G) => (G.bag = ['Family', 'Family', 'Family', 'Charm', 'Charm', 'Charm', 'Charm', 'Charm']));
 		g.must(a, 'seatGuests', { a: ['Charm'] });
-		// 9 v 5: b takes two for 9, then a takes two; the fifth Charm guest goes home.
-		expect([g.p(b).score!.walkIns, g.p(a).score!.walkIns]).toEqual([4, 4]);
+		// 18 v 10: b takes two for 18, then a takes two; the fifth Charm guest goes home.
+		expect([g.p(b).score!.walkIns, g.p(a).score!.walkIns]).toEqual([8, 8]);
 	});
 	it('a wandering guest chooses between parks only when there are two to choose from', () => {
 		const g = winterGame(3);
@@ -688,7 +690,7 @@ describe('Grand Opening', () => {
 		expect(g.act(a, 'sendGuest', a)).toBe(false);
 		g.must(a, 'sendGuest', others[1]);
 		g.must(a, 'sendGuest', others[1]);
-		expect([g.p(others[1]).score!.wanderers, g.p(others[0]).score!.wanderers, g.G().stage]).toEqual([2, 0, 'opening']);
+		expect([g.p(others[1]).score!.wanderers, g.p(others[0]).score!.wanderers, g.G().stage]).toEqual([4, 0, 'opening']);
 	});
 	it('an empty park still gets through the day, and an unfinished build stays shut', () => {
 		const g = newGame();

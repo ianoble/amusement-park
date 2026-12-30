@@ -421,7 +421,7 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(mode ? [] : (['park'] as const)), ...(me.held.length || isWinter(G) || second ? (['build'] as const) : []))]">
 						<p v-if="second" class="rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:hidden" role="status">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
-						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter keep their full rating at the Grand Opening. New rides can also replace old ones, just like rides you won.</p>
+						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter give double rating. New rides can also replace old ones, just like rides you won.</p>
 						<Headliners :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">

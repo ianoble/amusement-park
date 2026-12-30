@@ -30,17 +30,17 @@ describe('opening morning', () => {
 	const p = park(col(4, 9, 4), [['Log Flume', 5, 5], ['Arcade', 8, 5]]);
 	const [flume, arcade] = p.rides;
 	it("matches the rulebook's example", () => {
-		expect(morningScore(p, flume, ['Water', 'Family'], 2)).toEqual({ rating: 2, cash: 1 });
-		expect(morningScore(p, flume, ['Water', 'Family'], 3)).toEqual({ rating: 2, cash: 2 });
-		expect(morningScore(p, flume, ['Water'], 2)).toEqual({ rating: 1, cash: 0 });
-		expect(morningScore(p, arcade, ['Family'], 2)).toEqual({ rating: 1, cash: 0 });
+		expect(morningScore(p, flume, ['Water', 'Family'], 2)).toEqual({ rating: 4, cash: 1 });
+		expect(morningScore(p, flume, ['Water', 'Family'], 3)).toEqual({ rating: 4, cash: 2 });
+		expect(morningScore(p, flume, ['Water'], 2)).toEqual({ rating: 2, cash: 0 });
+		expect(morningScore(p, arcade, ['Family'], 2)).toEqual({ rating: 2, cash: 0 });
 	});
 	it('staff score for everyone, and an extra seat must be filled for the usual bonus', () => {
-		expect(morningScore({ ...p, crewed: flume.uid }, flume, ['Water', 'Family'], 2).rating).toBe(4);
+		expect(morningScore({ ...p, crewed: flume.uid }, flume, ['Water', 'Family'], 2).rating).toBe(8);
 		const extra = { ...p, extraSeat: flume.uid };
 		expect(openSeats(extra)).toBe(4);
-		expect(morningScore(extra, flume, ['Water', 'Water'], 2).rating).toBe(2);
-		expect(morningScore(extra, flume, ['Water', 'Water', 'Water'], 2).rating).toBe(4);
+		expect(morningScore(extra, flume, ['Water', 'Water'], 2).rating).toBe(4);
+		expect(morningScore(extra, flume, ['Water', 'Water', 'Water'], 2).rating).toBe(8);
 	});
 	it('suggests a seating that never beats the line, and goes for the vision', () => {
 		const me = { ...p, line: { ...noGuests(), Family: 3, Water: 1 }, vision: 'Full House' };
@@ -78,7 +78,7 @@ describe('visions', () => {
 describe('the Fun House', () => {
 	it('scores any color in the morning, but visions still look at colors', () => {
 		const p = park(col(4, 9, 2), [['Fun House', 6, 5]]);
-		expect(morningScore(p, p.rides[0], ['Water', 'Charm'], 3)).toEqual({ rating: 3, cash: 0 });
+		expect(morningScore(p, p.rides[0], ['Water', 'Charm'], 3)).toEqual({ rating: 6, cash: 0 });
 		expect(meetsVision(p, 'Something for Everyone', { [p.rides[0].uid]: ['Water', 'Charm'] })).toBe(false);
 	});
 });

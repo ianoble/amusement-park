@@ -89,7 +89,7 @@ const seated = computed(() =>
 const markers = computed(() =>
 	props.player.rides.flatMap((r) => {
 		const taken: string[] = [];
-		return [props.player.crewed === r.uid && 'TV crew', props.player.extraSeat === r.uid && '+1 seat', r.debut && r.open && 'New!']
+		return [props.player.crewed === r.uid && 'TV crew', props.player.extraSeat === r.uid && '+1 seat', r.debut && r.open && 'New! ×2']
 			.filter((text) => !!text)
 			.map((text) => {
 				const { cell, y } = markerSpot(r.cells, tags.value.get(r.uid)!.box, taken);
@@ -99,7 +99,7 @@ const markers = computed(() =>
 	})
 );
 
-const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${RIDES[r.ride].seats ? `, ${RIDES[r.ride].seats + (props.player.extraSeat === r.uid ? 1 : 0)} seat(s)` : ''}${r.debut ? ', new this winter' : ''}` : 'closed, no path to the gate'}`;
+const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${RIDES[r.ride].seats ? `, ${RIDES[r.ride].seats + (props.player.extraSeat === r.uid ? 1 : 0)} seat(s)` : ''}${r.debut ? ', doubled for opening in winter' : ''}` : 'closed, no path to the gate'}`;
 </script>
 
 <template>

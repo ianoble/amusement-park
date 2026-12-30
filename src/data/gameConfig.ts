@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 17,
+	rules: 18,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -70,8 +70,14 @@ export const CONFIG = {
 	/** Money for each guest seated on another color in the morning, by player count. */
 	wrongColorCash: { 2: 1, 3: 2, 4: 2, 5: 2 } as Record<number, number>,
 	walkIns: { 2: 8, 3: 3, 4: 4, 5: 5 } as Record<number, number>,
-	walkInRating: 2,
-	wandererRating: 1,
+	/** Rides finished in winter give this many times their usual rating. */
+	winterRating: 2,
+	/** The Grand Opening. */
+	ownColorRating: 2,
+	/** For a full ride, for each seat after the first. */
+	fullSeatRating: 2,
+	walkInRating: 4,
+	wandererRating: 2,
 
 	/** Job cards face up. A taken one is replaced from the deck at once. */
 	jobsShown: 3,
@@ -85,13 +91,13 @@ export const CONFIG = {
 	jobPay: 1,
 
 	showsRevealed: 3,
-	showRating: 3,
+	showRating: 6,
 	minShowBid: 1,
 
 	visionsDealt: 2,
 	/** Copies of each vision card, by player count. */
 	visionCopies: { 2: 1, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
-	visionRating: 4,
+	visionRating: 8,
 };
 
 export interface PathPiece {
@@ -343,17 +349,17 @@ export interface Headliner {
 	text: string;
 }
 /** Rating, guests and money they give. */
-export const HEADLINER = { parade: 3, food: 2, foodMax: 4, performers: 3, celebrity: 2, sponsor: 2, posters: 3, tickets: 1 };
+export const HEADLINER = { crew: 2, parade: 6, food: 4, foodMax: 8, performers: 3, performerRating: 2, photos: 2, celebrity: 2, sponsor: 2, posters: 3, tickets: 1 };
 /** One of each. Some are face up, like season jobs. */
 export const HEADLINERS: Headliner[] = [
-	{ id: 'crew', name: 'TV crew', weeks: 3, cost: 4, text: 'Pick an open ride. In the morning, each guest on it scores 1 extra rating' },
+	{ id: 'crew', name: 'TV crew', weeks: 3, cost: 4, text: 'Pick an open ride. In the morning, each guest on it scores 2 extra rating' },
 	{ id: 'celebrity', name: 'Celebrity guest', weeks: 2, cost: 4, text: 'The first 2 walk-ins come to you if you have a seat of their color' },
 	{ id: 'barge', name: 'Fireworks barge', weeks: 2, cost: 3, text: 'You can bid on every show, whatever rides you have' },
 	{ id: 'train', name: 'Extra train', weeks: 2, cost: 3, text: 'Pick an open ride. It has 1 more seat for the Grand Opening' },
-	{ id: 'parade', name: 'Light parade', weeks: 3, cost: 4, text: '3 rating at the start of the Grand Opening, after halving' },
-	{ id: 'food', name: 'Food festival', weeks: 2, cost: 3, text: 'In the morning, each open stall scores 2 rating, up to 4' },
-	{ id: 'performers', name: 'Street performers', weeks: 2, cost: 0, text: 'After the morning, up to 3 of your waiting guests go home happy for 1 rating each' },
-	{ id: 'photos', name: 'Ride photos', weeks: 3, cost: 4, text: 'In the morning, each full ride with 2 or more seats scores 1 extra rating' },
+	{ id: 'parade', name: 'Light parade', weeks: 3, cost: 4, text: '6 rating at the start of the Grand Opening' },
+	{ id: 'food', name: 'Food festival', weeks: 2, cost: 3, text: 'In the morning, each open stall scores 4 rating, up to 8' },
+	{ id: 'performers', name: 'Street performers', weeks: 2, cost: 0, text: 'After the morning, up to 3 of your waiting guests go home happy for 2 rating each' },
+	{ id: 'photos', name: 'Ride photos', weeks: 3, cost: 4, text: 'In the morning, each full ride with 2 or more seats scores 2 extra rating' },
 	{ id: 'sponsor', name: 'Big sponsor', weeks: 2, cost: 0, text: '$2 for each different color among your open rides (up to $8)' },
 	{ id: 'posters', name: 'Put up posters', weeks: 1, cost: 0, text: 'Take 3 guests of your choice from the town' },
 	{ id: 'tickets', name: 'Season tickets', weeks: 2, cost: 0, text: '$1 for each guest in your line' },
@@ -473,7 +479,7 @@ export const USED_RIDES: UsedRide[] = [
 	{ name: 'Sky Buckets', type: 'Charm', shape: ['X..', 'XXX', '..X'], weeks: 1, minBid: 3, income: 1, rating: 3, seats: 1, quirk: 'Counts as path', countsAsPath: true },
 	{ name: 'Puppet Theater', type: 'Charm', shape: ['XXX', '.X.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 2, seats: 2 },
 	{ name: 'Miniature Railway', type: 'Family', shape: ['XXX', 'X.X', 'XXX'], weeks: 2, minBid: 3, income: 3, rating: 1, seats: 2, quirk: '+2 rating with a tree, stall or ride in the middle', middle: 2 },
-	{ name: 'Fun House', type: 'Family', shape: ['.XX', 'XX.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 1, seats: 2, quirk: 'In the morning, every guest here scores 1 rating', anyGuest: true },
+	{ name: 'Fun House', type: 'Family', shape: ['.XX', 'XX.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 1, seats: 2, quirk: 'In the morning, every guest here scores 2 rating', anyGuest: true },
 	{ name: 'Ghost Train', type: 'Thrill', shape: ['XXX.', '..XX'], weeks: 1, minBid: 3, income: 1, rating: 1, seats: 2, quirk: '+1 rating beside another used ride', beside: { used: true, rating: 1 } },
 	{ name: 'Raging Rapids', type: 'Water', shape: ['XXXX..', '...XXX'], weeks: 2, minBid: 4, income: 3, rating: 2, seats: 2 },
 	{ name: 'Aqua Theater', type: 'Water', shape: ['XX.XX', 'XXXXX'], weeks: 2, minBid: 4, income: 3, rating: 1, seats: 3 },

@@ -24,7 +24,7 @@ export interface PlacedRide {
 	cells: Cell[];
 	/** False while under construction. */
 	built: boolean;
-	/** Finished in winter, so its rating isn't halved. */
+	/** Finished in winter, so it gives double rating. */
 	debut?: boolean;
 	open: boolean;
 	/** Rating it gives now, landmarks and quirks included (0 while closed). */

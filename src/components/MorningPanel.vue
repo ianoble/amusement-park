@@ -46,7 +46,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 	<section class="space-y-3 rounded-lg border border-amber-500/60 bg-slate-900 p-4">
 		<h2 class="text-lg font-bold text-amber-200">Morning: open the gates</h2>
 		<template v-if="actors(G).includes(me)">
-			<p class="text-sm text-slate-300">A guest on their own color scores 1 rating. On another color they pay ${{ CONFIG.wrongColorCash[players] }}. Filling a 2-seat ride scores 1 more, and a 3-seat ride 2 more. Pick a color, then click empty seats.</p>
+			<p class="text-sm text-slate-300">A guest on their own color scores {{ CONFIG.ownColorRating }} rating. On another color they pay ${{ CONFIG.wrongColorCash[players] }}. Filling a 2-seat ride scores {{ CONFIG.fullSeatRating }} more, and a 3-seat ride {{ 2 * CONFIG.fullSeatRating }} more. Pick a color, then click empty seats.</p>
 			<div class="flex flex-wrap items-center gap-2">
 				<button v-for="t in GUEST_TYPES" :key="t" type="button" class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm disabled:opacity-40" :class="next === t ? 'border-white bg-slate-800' : 'border-slate-700'" :disabled="!waiting[t]" :aria-pressed="next === t" @click="color = t">
 					<GuestDots :guests="[t]" /> {{ t }} <strong>{{ waiting[t] }}</strong>
@@ -74,7 +74,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 				<span class="text-sm">This morning: <strong class="text-amber-300">+{{ totals.rating + festival }} rating</strong>, <strong class="text-emerald-300">${{ totals.cash + stallCash }}</strong><span v-if="stallCash" class="text-slate-400"> (${{ stallCash }} from stalls)</span><span v-if="festival" class="text-slate-400"> ({{ festival }} from the Food festival)</span></span>
 			</div>
 			<p v-if="vision" class="text-sm" :class="meetsVision(p, vision.name, seating) ? 'text-emerald-300' : 'text-slate-300'">{{ vision.name }} ({{ vision.text }}): {{ meetsVision(p, vision.name, seating) ? 'achieved' : 'not yet' }}</p>
-			<p v-if="left.length" class="text-sm text-slate-300">{{ freeSeat ? 'You still have empty seats.' : '' }} {{ p.jobs.includes('performers') ? `Street performers send up to ${HEADLINER.performers} waiting guests home happy for 1 rating each. The rest` : 'Guests without a seat' }} will leave for a rival this afternoon.</p>
+			<p v-if="left.length" class="text-sm text-slate-300">{{ freeSeat ? 'You still have empty seats.' : '' }} {{ p.jobs.includes('performers') ? `Street performers send up to ${HEADLINER.performers} waiting guests home happy for ${HEADLINER.performerRating} rating each. The rest` : 'Guests without a seat' }} will leave for a rival this afternoon.</p>
 		</template>
 		<p v-else class="text-sm text-slate-300">Your guests are seated. Waiting for {{ actors(G).map(nameOf).join(', ') }}.</p>
 	</section>

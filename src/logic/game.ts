@@ -342,7 +342,7 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 	if (isWinter(G)) ride.debut = true;
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
 	refreshPark(p);
-	log(G, p.id, ride.open ? `opened ${ride.ride}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
+	log(G, p.id, ride.open ? `opened ${ride.ride}${ride.debut && ride.rating ? ` for double rating (${ride.rating})` : ''}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
 	logMap();
 	logOpenings(G, p, wasOpen, uid);
 }
@@ -524,14 +524,12 @@ function startOpening(c: MoveCtx) {
 	G.stage = 'morning';
 	G.bag = random.Shuffle([...G.bag, ...G.town]);
 	G.town = [];
-	log(G, null, 'The Grand Opening! Every rating is cut in half, except for rides that opened in winter.');
+	log(G, null, 'The Grand Opening!');
 	for (const p of Object.values(G.players)) {
-		const debut = p.rides.reduce((n, r) => n + (r.debut ? r.rating : 0), 0);
-		const start = Math.ceil((p.rating - debut) / 2) + debut;
 		const parade = p.jobs.includes('parade') ? HEADLINER.parade : 0;
-		p.score = { start, headliners: parade, morning: 0, walkIns: 0, wanderers: 0, shows: 0, vision: 0 };
-		p.rating = start + parade;
-		log(G, p.id, `starts the day on ${p.rating} rating${debut ? `, with ${debut} from rides that opened in winter` : ''}`);
+		p.score = { start: p.rating, headliners: parade, morning: 0, walkIns: 0, wanderers: 0, shows: 0, vision: 0 };
+		p.rating += parade;
+		log(G, p.id, `starts the day on ${p.rating} rating`);
 	}
 	record(G, 'openingStart', null, { visions: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.vision])) });
 	// Nothing to decide without guests or seats.
@@ -572,8 +570,8 @@ function startAfternoon(c: MoveCtx) {
 		if (p.jobs.includes('performers')) {
 			const n = Math.min(HEADLINER.performers, countGuests(p.line));
 			for (const t of listGuests(p.line).slice(0, n)) p.line[t]--;
-			gain(p, 'headliners', n);
-			if (n) log(G, p.id, `sent ${plural(n, 'waiting guest')} home happy with Street performers (+${n} rating)`);
+			gain(p, 'headliners', n * HEADLINER.performerRating);
+			if (n) log(G, p.id, `sent ${plural(n, 'waiting guest')} home happy with Street performers (+${n * HEADLINER.performerRating} rating)`);
 		}
 	const drawn: { guest: GuestType; to: string | null }[] = [];
 	for (let i = 0; i < CONFIG.walkIns[seats(G).length] && G.bag.length; i++) {
