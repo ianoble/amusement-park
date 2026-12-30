@@ -12,8 +12,8 @@ const emit = defineEmits<{ act: [name: string, ...args: unknown[]] }>();
 const auction = computed(() => props.G.auction!);
 const myMove = computed(() => actors(props.G).includes(props.me));
 const lot = computed(() => (auction.value.lot == null ? null : props.G.lots[auction.value.lot]));
-/** Phones list these by name only, so the bid stays on screen. */
-const toCome = computed(() => props.G.lots.filter((l, i) => l.status === 'open' && i !== auction.value.lot).map((l) => l.ride));
+/** Sold rides move to the results. Phones list these by name only during bidding, so the bid stays on screen. */
+const toCome = computed(() => props.G.lots.map((l, i) => ({ lot: l, i })).filter(({ lot: l, i }) => l.status === 'open' && i !== auction.value.lot));
 const cash = computed(() => props.G.players[props.me].cash ?? 0);
 const nominating = computed(() => auction.value.nominator === props.me);
 const others = computed(() => Object.keys(props.G.players).filter((s) => s !== props.me));
@@ -39,11 +39,11 @@ const heading = computed(() => {
 		<h2 class="text-lg font-bold text-amber-200">{{ heading }}</h2>
 
 		<!-- The ride being sold, with the bid right beside it. -->
-		<div v-if="lot" class="flex items-center gap-x-6 gap-y-3 max-sm:flex-col max-sm:items-stretch">
-			<UsedRideCard :lot="lot" current class="sm:w-64 sm:shrink-0" />
+		<div v-if="lot" class="flex items-center gap-x-5 gap-y-3 max-sm:flex-col max-sm:items-stretch">
+			<UsedRideCard :lot="lot" current class="sm:w-60 sm:shrink-0" />
 			<form v-if="myMove" class="flex min-w-0 flex-1 flex-wrap items-center gap-2" @submit.prevent="problem === true && emit('act', 'bid', amount)">
-				<label class="w-full" for="bid">Your hidden bid (you have ${{ cash }})</label>
-				<input id="bid" v-model.number="amount" type="number" inputmode="numeric" step="1" :min="RIDES[lot.ride].minBid" :max="cash" class="w-20 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-right max-lg:text-base" />
+				<label class="w-full" for="bid">Hidden bid (you have ${{ cash }})</label>
+				<input id="bid" v-model.number="amount" type="number" inputmode="numeric" step="1" :min="RIDES[lot.ride].minBid" :max="cash" class="w-16 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-right max-lg:text-base" />
 				<button type="submit" class="btn" :disabled="problem !== true || !amount">Bid{{ amount ? ` $${amount}` : '' }}</button>
 				<button type="button" class="btn-quiet" @click="emit('act', 'bid', 0)">Pass</button>
 				<p v-if="problem !== true" class="w-full text-sm text-red-300">{{ problem }}</p>
@@ -54,19 +54,14 @@ const heading = computed(() => {
 			</p>
 		</div>
 
-		<h3 v-if="lot && G.lots.length > 1" class="border-t border-slate-700 pt-3 text-sm font-semibold text-slate-300 max-lg:hidden">The other rides</h3>
-		<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] gap-3" :class="lot && 'max-lg:hidden'">
-			<template v-for="(l, i) in G.lots" :key="i">
-				<UsedRideCard v-if="i !== auction.lot" :lot="l" :class="l.status !== 'open' && 'opacity-60'">
-					<p v-if="l.status !== 'open'" class="bg-slate-900 px-2.5 py-1.5 text-center text-sm font-semibold text-white">
-						{{ l.status === 'sold' ? `${nameOf(l.winner!)} won for $${l.price}` : l.status === 'dealer' ? 'Taken by the Dealer' : 'Nobody wanted it' }}
-					</p>
-					<div v-else-if="!lot && nominating" class="p-2.5 pt-0">
-						<button type="button" class="btn w-full" :disabled="checkMove(G, me, 'nominate', [i]) !== true" @click="emit('act', 'nominate', i)">Auction this</button>
-					</div>
-				</UsedRideCard>
-			</template>
+		<h3 v-if="lot && toCome.length" class="border-t border-slate-700 pt-3 text-sm font-semibold text-slate-300 max-lg:hidden">Still to come</h3>
+		<div v-if="toCome.length" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] gap-3" :class="lot && 'max-lg:hidden'">
+			<UsedRideCard v-for="t in toCome" :key="t.i" :lot="t.lot">
+				<div v-if="!lot && nominating" class="p-2.5 pt-0">
+					<button type="button" class="btn w-full" :disabled="checkMove(G, me, 'nominate', [t.i]) !== true" @click="emit('act', 'nominate', t.i)">Auction this</button>
+				</div>
+			</UsedRideCard>
 		</div>
-		<p v-if="lot && toCome.length" class="text-sm text-slate-300 lg:hidden">Still to come: {{ toCome.join(', ') }}.</p>
+		<p v-if="lot && toCome.length" class="text-sm text-slate-300 lg:hidden">Still to come: {{ toCome.map((t) => t.lot.ride).join(', ') }}.</p>
 	</section>
 </template>

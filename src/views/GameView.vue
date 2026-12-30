@@ -324,7 +324,8 @@ onUnmounted(() => {
 
 			<Tracks class="lg:col-start-2 lg:col-end-4 lg:row-start-1" :class="[on('rivals'), G.stage === 'play' && 'min-[106rem]:col-end-5']" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
 
-			<div class="max-lg:contents lg:col-start-2 lg:row-start-2 lg:min-w-0 lg:space-y-4">
+			<!-- During an auction on a wide screen, the park sits beside the bidding and stays in view. -->
+			<div class="max-lg:contents lg:col-start-2 lg:row-start-2 lg:min-w-0 lg:space-y-4" :class="G.stage === 'auction' && 'min-[106rem]:grid min-[106rem]:grid-cols-2 min-[106rem]:items-start min-[106rem]:gap-4 min-[106rem]:space-y-0'">
 
 			<VisionPanel :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
@@ -353,12 +354,8 @@ onUnmounted(() => {
 			</section>
 			<AuctionPanel :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<OpeningPanel :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
-			<section v-if="G.stage === 'auction' && G.auctionResults.length" :class="on('park')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-				<h2 class="text-sm font-semibold text-slate-300">Results so far</h2>
-				<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
-			</section>
 
-				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="on('park')">
+				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="[on('park'), G.stage === 'auction' && 'min-[106rem]:sticky min-[106rem]:top-[4.5rem]']">
 					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 lg:hidden">
 						<h2 class="flex items-center gap-1.5 leading-none font-bold lg:hidden" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-7" />{{ parkOf(playerID).name }}</h2>
 						<span v-if="G.stage === 'play'" class="text-sm lg:hidden">Week <strong>{{ me.week }}</strong></span>
@@ -505,6 +502,12 @@ onUnmounted(() => {
 							<h2 class="text-sm font-semibold text-slate-300">Last auction</h2>
 							<button type="button" class="btn-quiet" @click="resultsDismissed = G.quarter">Hide</button>
 						</div>
+						<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
+					</section>
+
+					<!-- Beside the auction, or under the park on a phone, so the park stays close to the bidding. -->
+					<section v-if="G.stage === 'auction' && G.auctionResults.length" :class="on('park')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+						<h2 class="text-sm font-semibold text-slate-300">Results so far</h2>
 						<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
 					</section>
 
