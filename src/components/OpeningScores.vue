@@ -3,7 +3,7 @@ import type { ParkState, Score } from '../logic/types';
 
 /** The day so far, part by part. */
 defineProps<{ G: ParkState; order: string[]; nameOf: (s: string) => string; colorOf: (s: string) => string }>();
-const PARTS: [keyof Score, string][] = [['start', 'Starting rating'], ['headliners', 'Headliners'], ['morning', 'Morning'], ['mascot', 'Mascot'], ['walkIns', 'Walk-ins'], ['wanderers', 'Wanderers'], ['shows', 'Shows'], ['vision', 'Vision']];
+const PARTS: [keyof Score, string][] = [['start', 'Starting rating'], ['headliners', 'Headliners'], ['morning', 'Morning'], ['walkIns', 'Walk-ins'], ['wanderers', 'Wanderers'], ['shows', 'Shows'], ['vision', 'Vision']];
 </script>
 
 <template>

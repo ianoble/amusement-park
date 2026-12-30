@@ -168,8 +168,6 @@ const besideLandmark = (edge: Set<string>, cells: Cell[]) => cells.some((c) => e
 
 /** Recompute which rides are open, what each one pays, and the player's rating. Not for use once the Grand Opening starts. */
 export function refreshPark(p: PlayerState): void {
-	// A mascot waits at the start of the path, and goes back there if its square is demolished.
-	if (!p.mascot || !p.paths.some((c) => cellKey(...c) === cellKey(...p.mascot!))) p.mascot = p.paths[0] && [...p.paths[0]];
 	const { landmarks: marks, street, highGround } = mapOf(p);
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
@@ -303,38 +301,6 @@ export function blockWarnings(p: PlayerState, add: { ride: string; cells: Cell[]
 	for (const k of was.keys()) if (!now.has(k) && !taken.has(k)) sealed++;
 	if (sealed > STALL_GAP) out.push(`It seals off ${sealed} empty squares from the gate.`);
 	return out;
-}
-
-/** Path squares a mascot can walk to, its own included. */
-export function mascotReach(p: PlayerState, steps = Infinity): Cell[] {
-	if (!p.mascot) return [];
-	const path = new Map(p.paths.map((c) => [cellKey(...c), c]));
-	const seen = new Set([cellKey(...p.mascot)]);
-	let edge: Cell[] = [p.mascot];
-	const out = [...edge];
-	for (let i = 0; i < steps && edge.length; i++) {
-		edge = edge.flatMap(neighbours).filter((c) => path.has(cellKey(...c)) && !seen.has(cellKey(...c)) && seen.add(cellKey(...c)));
-		out.push(...edge);
-	}
-	return out;
-}
-/** Open rides beside a path square. Stalls don't count. */
-export function ridesBeside(p: PlayerState, at: Cell | undefined): PlacedRide[] {
-	const edge = new Set((at ? neighbours(at) : []).map((c) => cellKey(...c)));
-	return p.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => edge.has(cellKey(...c))));
-}
-
-/** Open rides beside this square that the mascot hasn't visited this season. */
-export const newVisits = (p: PlayerState, at: Cell | undefined) => ridesBeside(p, at).filter((r) => !p.visited?.includes(r.uid));
-
-/** Where a mascot does best to walk: the most tips, or else closer to the next ones. Stays put if there's nothing left to visit. */
-export function bestWalk(p: PlayerState): Cell | undefined {
-	const reach = mascotReach(p, CONFIG.mascotSteps);
-	const [best] = reach.map((c) => ({ c, n: newVisits(p, c).length })).sort((a, b) => b.n - a.n);
-	if (!best || best.n) return best?.c;
-	const inReach = new Set(reach.map((c) => cellKey(...c)));
-	const goal = mascotReach(p).find((c) => newVisits(p, c).length);
-	return (goal && mascotReach({ ...p, mascot: goal }).find((c) => inReach.has(cellKey(...c)))) ?? p.mascot;
 }
 
 /** What the park would look like with extra pieces finished (for previews and the bot). */

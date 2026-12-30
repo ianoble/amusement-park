@@ -2,7 +2,7 @@
 import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { bestWalk, cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, newVisits, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, ridesBeside, shapeCells, wornRide } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -298,7 +298,7 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 }
 
 function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: BotStyle): BotMove {
-	const lay = ({ move, args, cells }: PathPlan): BotMove => ({ move, args: [...args, bestWalk(previewPark(me, { cells }))] });
+	const lay = ({ move, args }: PathPlan): BotMove => ({ move, args });
 	if (!me.paths.length) return lay(pathPlans(G, me, rand)[0]);
 
 	const weeksLeft = CONFIG.weeks - me.week;
@@ -315,7 +315,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 
 	// Fill the line first when there are seats standing empty.
 	const best = pickGuests(me, G.town, 1)[0];
-	const advertise: BotMove = { move: 'advertise', args: [best, bestWalk(me)] };
+	const advertise: BotMove = { move: 'advertise', args: [best] };
 	const job = bestJob(G, me);
 	if (best && countGuests(me.line) < Math.min(CONFIG.lineLimit, openSeats(me)) && ok(advertise)) return advertise;
 
@@ -395,12 +395,11 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 
 /** The best season job on offer, with its worth in rating points for each week. */
 export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: number } | null {
-	const to = bestWalk(me);
-	const tips = newVisits(me, to).length * CONFIG.mascotTip * DOLLAR;
+	const pay = CONFIG.jobPay * DOLLAR;
 	const found: { m: BotMove; score: number }[] = [];
 	for (const id of G.seasonJobs) {
 		let choice: unknown;
-		let worth = jobCash(me, id) * DOLLAR;
+		let worth = jobCash(me, id) * DOLLAR - pay;
 		const open = me.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall');
 		if (id === 'late') {
 			const r = [...open].sort((a, b) => b.income - a.income)[0];
@@ -422,9 +421,9 @@ export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: num
 			choice = { give: give.slice(0, n), take: take.slice(0, n) };
 			worth = n * 0.45;
 		}
-		const m = { move: 'seasonJob', args: [id, choice, to] };
+		const m = { move: 'seasonJob', args: [id, choice] };
 		const weeks = SEASON_JOBS.find((j) => j.id === id)!.weeks;
-		if (checkMove(G, me.id, m.move, m.args) === true) found.push({ m, score: (worth + tips) / weeks });
+		if (checkMove(G, me.id, m.move, m.args) === true) found.push({ m, score: (worth + pay) / weeks });
 	}
 	return found.sort((a, b) => b.score - a.score)[0] ?? null;
 }
@@ -467,7 +466,6 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 				posters: line + HEADLINER.posters <= CONFIG.lineLimit ? picks.filter((t) => wanted(me, t) > 0).length + (line < seats ? 0.4 : 0) : 0,
 				tickets: line * WINTER_DOLLAR,
 				sponsor: 2 * WINTER_DOLLAR * GUEST_TYPES.filter((t) => me.rides.some((r) => r.open && RIDES[r.ride].type === t)).length,
-				band: Math.max(0, ...me.paths.map((c) => ridesBeside(me, c).length)) * Math.min(1, line / Math.max(1, seats)),
 				celebrity: 1.8,
 				barge: G.shows.length > qualifiedShows(G, me.id).length ? cash * 0.08 : 0,
 				food: Math.min(4, 2 * me.rides.filter((r) => r.open && RIDES[r.ride].type === 'Stall').length),

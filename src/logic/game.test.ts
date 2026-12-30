@@ -527,15 +527,15 @@ describe('Headliners', () => {
 		const g = winterGame();
 		const a = g.cur();
 		const all = [...g.G().headliners, ...g.G().headlinerDeck];
-		expect([g.G().headliners.length, new Set(all).size, g.G().seasonJobs]).toEqual([3, 12, []]);
+		expect([g.G().headliners.length, new Set(all).size, g.G().seasonJobs]).toEqual([3, 11, []]);
 		expect((stripSecrets(g.G(), a) as ParkState).headlinerDeck).toEqual([]);
 		g.tweak((G) => {
 			G.headliners = ['tickets', 'parade', 'food'];
-			G.headlinerDeck = ['band', 'sponsor'];
+			G.headlinerDeck = ['photos', 'sponsor'];
 		});
-		expect(g.act(a, 'headliner', 'band')).toBe(false);
+		expect(g.act(a, 'headliner', 'photos')).toBe(false);
 		g.must(a, 'headliner', 'parade');
-		expect([g.G().headliners, g.G().headlinerDeck, g.p(a).jobs, g.p(a).week, g.p(a).cash]).toEqual([['tickets', 'sponsor', 'food'], ['band'], ['parade'], 43, 16]);
+		expect([g.G().headliners, g.G().headlinerDeck, g.p(a).jobs, g.p(a).week, g.p(a).cash]).toEqual([['tickets', 'sponsor', 'food'], ['photos'], ['parade'], 43, 16]);
 		expect(checkMove(g.G(), a, 'headliner', ['parade'])).not.toBe(true);
 	});
 	it('do what they say', () => {
@@ -574,7 +574,7 @@ describe('Headliners', () => {
 		const a = g.cur();
 		const b = g.other(a);
 		g.tweak((G) => {
-			G.players[a].jobs = ['band', 'photos', 'food', 'performers', 'celebrity', 'barge'];
+			G.players[a].jobs = ['photos', 'food', 'performers', 'celebrity', 'barge'];
 			G.players[a].line = { ...noGuests(), Water: 2, Family: 4 };
 			// Beside the path at the bottom: open, with 1 ride next to it.
 			G.players[a].rides.push(mk('s', 'Snack Stand', 9, 3));
@@ -585,8 +585,8 @@ describe('Headliners', () => {
 		g.tweak((G) => (G.bag = ['Family', 'Water', 'Charm']));
 		g.must(a, 'seatGuests', { c: ['Water', 'Water'] });
 		const s = g.p(a).score!;
-		// 2 matches, a full ride and its photos; the mascot twice; a stall and 3 guests sent home.
-		expect([s.morning, s.mascot, s.headliners]).toEqual([4, 2, 2 + 3]);
+		// 2 matches, a full ride and its photos; a stall and 3 guests sent home.
+		expect([s.morning, s.headliners]).toEqual([4, 2 + 3]);
 		// The first 2 walk-ins (Charm, Water) go to a, though b has seats for both.
 		expect([s.walkIns, g.p(b).score!.walkIns]).toEqual([4, 0]);
 		expect(g.G().stage).toBe('opening');
@@ -659,8 +659,8 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 5, headliners: 3, morning: 4, mascot: 2, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([17, 5 + 1 + 1 + 3]);
+		expect(g.p(a).score).toEqual({ start: 5, headliners: 3, morning: 4, walkIns: 0, wanderers: 0, shows: 3, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([15, 5 + 1 + 3]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {

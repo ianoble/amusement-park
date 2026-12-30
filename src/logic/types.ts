@@ -41,7 +41,6 @@ export interface Score {
 	start: number;
 	headliners: number;
 	morning: number;
-	mascot: number;
 	walkIns: number;
 	wanderers: number;
 	shows: number;
@@ -78,10 +77,6 @@ export interface PlayerState {
 	jobs: HeadlinerId[];
 	/** In winter: how many more new rides may replace an old one. */
 	renovations?: number;
-	/** The path square its mascot stands on, once there is a path. */
-	mascot?: Cell;
-	/** Rides (by uid) its mascot has visited this season. */
-	visited?: string[];
 	/** Job cards done this season. */
 	jobCards?: SeasonJobId[];
 	/** Rides (by uid) it has painted. */

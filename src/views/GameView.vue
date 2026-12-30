@@ -5,8 +5,8 @@ import { CONFIG, HEADLINERS, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISION
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction, showDef } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
-import { bestWalk, blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, mascotReach, newCircles, newVisits, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
-import { PLAYER_COLORS, type Cell, type ParkState, type Placement, type PlayerState } from '../logic/types';
+import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, openRides, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
+import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
 import { useBotPlayers } from '../composables/useBotPlayers';
 import Mascot from '../components/Mascot.vue';
@@ -137,21 +137,6 @@ const preview = computed(() => previewDay(me.value).total);
 const myVision = computed(() => VISIONS.find((v) => v.name === me.value.vision));
 const carried = computed(() => me.value.rides.find((o) => o.uid === me.value.carry?.uid));
 watch(() => me.value?.carry?.uid, () => (overtime.value = 0));
-// ---- Mascot ----
-/** Where the player wants the mascot to walk, if not the suggested square. */
-const walkPick = ref<Cell | null>(null);
-/** The square it walks to after an action, in the park as it will be by then. */
-function walkIn(park: PlayerState): Cell | undefined {
-	const [r, c] = walkPick.value ?? [];
-	return mascotReach(park, CONFIG.mascotSteps).find((x) => x[0] === r && x[1] === c) ?? bestWalk(park);
-}
-const canWalk = computed(() => myTurn.value && !isWinter(G.value) && !!me.value.mascot);
-const walkTo = computed(() => (canWalk.value ? walkIn(pathAfter.value ?? me.value) : undefined));
-const walkTips = computed(() => (walkTo.value ? newVisits(pathAfter.value ?? me.value, walkTo.value) : []));
-/** The park once the path being placed is down. */
-const pathAfter = computed(() => ((mode.value?.kind === 'path' || mode.value?.kind === 'piece') && pending.value?.cells.length && verdict.value === true ? previewPark(me.value, { cells: pending.value.cells }) : null));
-watch([() => me.value?.week, () => me.value?.mascot?.join()], () => (walkPick.value = null));
-
 // A finished move, or losing the turn, ends whatever was being placed.
 watch([myTurn, () => me.value?.week, () => me.value?.paths.length], cancel);
 
@@ -209,10 +194,7 @@ const replacing = computed(() => (verdict.value === true && mode.value?.kind ===
 const warnings = computed(() => (verdict.value === true && mode.value?.kind === 'ride' && pending.value ? blockWarnings(me.value, { ride: mode.value.ride, cells: pending.value.cells }) : []));
 
 function pick(r: number, c: number) {
-	if (!mode.value) {
-		if (canWalk.value && mascotReach(me.value, CONFIG.mascotSteps).some((x) => x[0] === r && x[1] === c)) walkPick.value = [r, c];
-		return;
-	}
+	if (!mode.value) return;
 	if (shape.value) pinned.value = [r, c];
 	else if (mode.value) {
 		const demolishing = mode.value.kind === 'demolish';
@@ -234,8 +216,7 @@ function pick(r: number, c: number) {
 }
 function confirm() {
 	if (!canConfirm.value || !pending.value) return;
-	const laying = pending.value.name === 'layPaths' || pending.value.name === 'layPiece';
-	move(pending.value.name, ...pending.value.args, ...(laying && !isWinter(G.value) ? [walkIn(previewPark(me.value, { cells: pending.value.cells }))] : []));
+	move(pending.value.name, ...pending.value.args);
 }
 function onKey(e: KeyboardEvent) {
 	if (!mode.value || (e.target as HTMLElement).tagName === 'INPUT') return;
@@ -381,16 +362,12 @@ onUnmounted(() => {
 					</div>
 
 					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300" :class="mode && 'max-lg:hidden'"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
-					<p v-if="canWalk && !mode" class="mb-2 text-xs text-slate-300">Do a job, lay path or advertise, and your {{ parkOf(playerID).mascot }} {{ walkTo && cellKey(...walkTo) !== cellKey(...me.mascot!) ? 'walks to the dashed circle' : 'can walk along your paths' }}<template v-if="walkTips.length">: <strong class="text-emerald-300">${{ walkTips.length * CONFIG.mascotTip }} in tips</strong> from {{ walkTips.map((r) => r.ride).join(' and ') }}</template>. Tap a dot to choose where.</p>
 					<ParkGrid
 						v-if="!choosingMaps"
 						class="mx-auto w-full max-w-[min(100%,68vh)]"
 						label="Your park"
 						:player="me"
-						:park="parkOf(playerID)"
-						:interactive="!!mode || canWalk"
-						:reach="mode ? undefined : mascotReach(me, CONFIG.mascotSteps)"
-						:walk-to="mode && !pathAfter ? undefined : walkTo"
+						:interactive="!!mode"
 						:ghost="pending?.cells"
 						:ghost-ok="verdict === true"
 						:ghost-color="mode?.kind === 'ride' ? TYPE_HEX[RIDES[mode.ride].type] : mode?.kind === 'demolish' ? '#ef4444' : '#d6c39a'"
@@ -415,7 +392,7 @@ onUnmounted(() => {
 							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
 						</div>
 						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to be placed: {{ o.held.join(', ') }}</p>
-						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" :park="parkOf(o.id)" />
+						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />
 					</section>
 				</div>
 				</div>
@@ -427,7 +404,7 @@ onUnmounted(() => {
 							<p class="flex-1">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 							<button type="button" class="btn shrink-0 max-lg:hidden" @click="move('pass')">End turn</button>
 						</div>
-						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" :walk-to="walkTo" @act="move" />
+						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter keep their full rating at the Grand Opening. {{ me.renovations ? 'Once this winter, a new ride can replace one of your old ones.' : 'Your new-ride replacement is used. Rides you won can still replace old ones.' }}</p>
 						<Headliners :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
@@ -463,7 +440,7 @@ onUnmounted(() => {
 								<template v-else>
 									<span class="text-xs text-slate-400">{{ CONFIG.advertiseWeeks }} wk<span class="max-lg:hidden">. Pick a guest from the town, and draw 1 from the bag</span></span>
 									<div class="mt-1 flex flex-wrap gap-1">
-										<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white disabled:opacity-40" :aria-label="`Advertise for ${t}`" :disabled="checkMove(G, playerID, 'advertise', [t]) !== true" @click="move('advertise', t, walkTo)"><GuestDots :guests="[t]" :size="26" /></button>
+										<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white disabled:opacity-40" :aria-label="`Advertise for ${t}`" :disabled="checkMove(G, playerID, 'advertise', [t]) !== true" @click="move('advertise', t)"><GuestDots :guests="[t]" :size="26" /></button>
 									</div>
 								</template>
 							</div>

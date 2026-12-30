@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 15,
+	rules: 16,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -81,12 +81,8 @@ export const CONFIG = {
 	jobsPerSeason: 3,
 	/** Copies of each job card. Enough that the deck never runs out. */
 	jobCopies: 3,
-	/** Squares a mascot can walk whenever its park does a job, advertises or lays path, except in winter. */
-	mascotSteps: 3,
-	/** Tip when the mascot stops beside an open ride, once a season for each ride. */
-	mascotTip: 1,
-	/** Scored on opening morning for each ride beside the mascot with a guest on it. */
-	mascotRating: 1,
+	/** Every job pays this, on top of what the card does. */
+	jobPay: 1,
 	/** How many times a player's new rides can replace old ones in winter. Used rides always can. */
 	renovations: 1,
 
@@ -327,12 +323,12 @@ export interface SeasonJob {
 }
 /** They cost weeks, not money. */
 export const SEASON_JOBS: SeasonJob[] = [
-	{ id: 'trip', name: 'School trip', weeks: 1, text: '$1 for each Family guest in your line, up to $4' },
-	{ id: 'clean', name: 'Clean the paths', weeks: 1, text: '$1 for every 4 path squares in your park, up to $3' },
-	{ id: 'late', name: 'Open late', weeks: 2, text: 'Pick an open ride. It pays you its income now' },
-	{ id: 'paint', name: 'Paint a ride', weeks: 1, text: 'Pick an open ride. It gains 2 rating, once for each ride' },
-	{ id: 'radio', name: 'Radio ad', weeks: 1, text: 'Take 1 guest of your choice from the town' },
-	{ id: 'balloons', name: 'Free balloons', weeks: 1, text: 'Swap up to 2 guests in your line with the town' },
+	{ id: 'trip', name: 'School trip', weeks: 1, text: '$1 for each Family guest in your line (up to $4), plus $1' },
+	{ id: 'clean', name: 'Clean the paths', weeks: 1, text: '$1 for every 4 path squares in your park (up to $3), plus $1' },
+	{ id: 'late', name: 'Open late', weeks: 2, text: 'Pick an open ride. It pays you its income now, plus $1' },
+	{ id: 'paint', name: 'Paint a ride', weeks: 1, text: 'Pick an open ride. It gains 2 rating, once for each ride. Gain $1' },
+	{ id: 'radio', name: 'Radio ad', weeks: 1, text: 'Take 1 guest of your choice from the town. Gain $1' },
+	{ id: 'balloons', name: 'Free balloons', weeks: 1, text: 'Swap up to 2 guests in your line with the town. Gain $1' },
 ];
 export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, paint: 2, swap: 2 };
 
@@ -340,7 +336,7 @@ export const SEASON_JOB = { tripMax: 4, cleanPer: 4, cleanMax: 3, paint: 2, swap
 // Headliners (winter)
 // ---------------------------------------------------------------------------
 
-export type HeadlinerId = 'band' | 'crew' | 'celebrity' | 'barge' | 'train' | 'parade' | 'food' | 'performers' | 'photos' | 'sponsor' | 'posters' | 'tickets';
+export type HeadlinerId = 'crew' | 'celebrity' | 'barge' | 'train' | 'parade' | 'food' | 'performers' | 'photos' | 'sponsor' | 'posters' | 'tickets';
 export interface Headliner {
 	id: HeadlinerId;
 	name: string;
@@ -349,10 +345,9 @@ export interface Headliner {
 	text: string;
 }
 /** Rating, guests and money they give. */
-export const HEADLINER = { band: 2, parade: 3, food: 2, foodMax: 4, performers: 3, celebrity: 2, sponsor: 2, posters: 3, tickets: 1 };
+export const HEADLINER = { parade: 3, food: 2, foodMax: 4, performers: 3, celebrity: 2, sponsor: 2, posters: 3, tickets: 1 };
 /** One of each. Some are face up, like season jobs. */
 export const HEADLINERS: Headliner[] = [
-	{ id: 'band', name: 'Marching band', weeks: 2, cost: 4, text: 'In the morning, your mascot scores 2 rating for each ride instead of 1' },
 	{ id: 'crew', name: 'TV crew', weeks: 3, cost: 4, text: 'Pick an open ride. In the morning, each guest on it scores 1 extra rating' },
 	{ id: 'celebrity', name: 'Celebrity guest', weeks: 2, cost: 4, text: 'The first 2 walk-ins come to you if you have a seat of their color' },
 	{ id: 'barge', name: 'Fireworks barge', weeks: 2, cost: 3, text: 'You can bid on every show, whatever rides you have' },

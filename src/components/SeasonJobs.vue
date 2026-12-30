@@ -3,11 +3,11 @@ import { computed, ref, watch } from 'vue';
 import { CONFIG, RIDES, SEASON_JOB, SEASON_JOBS, type GuestType, type SeasonJobId } from '../data/gameConfig';
 import { checkMove, jobCash } from '../logic/game';
 import { listGuests } from '../logic/guests';
-import type { Cell, ParkState } from '../logic/types';
+import type { ParkState } from '../logic/types';
 import GuestDots from './GuestDots.vue';
 
 /** The job cards on offer. Some need a ride or guests chosen first. */
-const props = defineProps<{ G: ParkState; me: string; myTurn: boolean; walkTo?: Cell }>();
+const props = defineProps<{ G: ParkState; me: string; myTurn: boolean }>();
 const emit = defineEmits<{ act: [name: string, ...args: unknown[]] }>();
 const p = computed(() => props.G.players[props.me]);
 const jobs = computed(() => props.G.seasonJobs.map((id) => SEASON_JOBS.find((j) => j.id === id)!));
@@ -26,7 +26,7 @@ const clear = () => {
 };
 watch([() => props.G.seasonJobs.join(), () => props.myTurn], clear);
 
-const can = (id: SeasonJobId, choice?: unknown) => checkMove(props.G, props.me, 'seasonJob', [id, choice, props.walkTo]);
+const can = (id: SeasonJobId, choice?: unknown) => checkMove(props.G, props.me, 'seasonJob', [id, choice]);
 const rides = (id: SeasonJobId) => p.value.rides.filter((r) => can(id, r.uid) === true);
 /** Why the job can't be done at all, whatever is chosen. */
 function blocked(id: SeasonJobId): string | null {
@@ -41,7 +41,7 @@ function blocked(id: SeasonJobId): string | null {
 const pays = (id: SeasonJobId) => (id === 'trip' || id === 'clean' ? jobCash(p.value, id) : null);
 function act(id: SeasonJobId, choice?: unknown) {
 	clear();
-	emit('act', 'seasonJob', id, choice ?? null, props.walkTo);
+	emit('act', 'seasonJob', id, choice ?? null);
 }
 function start(id: SeasonJobId, i: number) {
 	if (!CHOOSES.includes(id)) return act(id);
@@ -66,7 +66,7 @@ const swap = computed(() => ({ give: give.value.map((i): GuestType => line.value
 				<button type="button" class="btn-quiet" :aria-label="`${CHOOSES.includes(j.id) ? 'Choose for' : 'Do job'}: ${j.name}`" :disabled="!myTurn || !!blocked(j.id)" @click="start(j.id, i)">{{ CHOOSES.includes(j.id) ? 'Choose' : 'Do it' }}</button>
 			</div>
 			<div v-if="open === i && (j.id === 'late' || j.id === 'paint')" class="mt-2 flex flex-wrap gap-1">
-				<button v-for="r in rides(j.id)" :key="r.uid" type="button" class="btn-quiet text-xs" @click="act(j.id, r.uid)">{{ r.ride }}{{ j.id === 'late' ? ` ($${r.income})` : '' }}</button>
+				<button v-for="r in rides(j.id)" :key="r.uid" type="button" class="btn-quiet text-xs" @click="act(j.id, r.uid)">{{ r.ride }}{{ j.id === 'late' ? ` ($${jobCash(p, 'late', r.uid)})` : '' }}</button>
 			</div>
 			<div v-if="open === i && j.id === 'radio'" class="mt-2 flex flex-wrap gap-1">
 				<button v-for="(t, n) in G.town" :key="n" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white" :aria-label="`Invite ${t}`" @click="act('radio', t)"><GuestDots :guests="[t]" :size="26" /></button>

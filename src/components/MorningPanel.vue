@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, VISIONS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove } from '../logic/game';
-import { listGuests, mascotScore, meetsVision, morningScore, ridesWithSeats, seatsOn, suggestSeating, tally, type Seating } from '../logic/guests';
+import { listGuests, meetsVision, morningScore, ridesWithSeats, seatsOn, suggestSeating, tally, type Seating } from '../logic/guests';
 import type { ParkState } from '../logic/types';
 import GuestDots from './GuestDots.vue';
 import { TYPE_HEX } from './theme';
@@ -35,7 +35,6 @@ const totals = computed(() => {
 	const all = rides.value.map((r) => morningScore(p.value, r, on(r.uid), players.value));
 	return { rating: all.reduce((n, s) => n + s.rating, 0), cash: all.reduce((n, s) => n + s.cash, 0) };
 });
-const mascot = computed(() => mascotScore(p.value, seating.value));
 const stallCash = computed(() => p.value.rides.filter((r) => RIDES[r.ride].type === 'Stall').reduce((n, r) => n + r.income, 0));
 const festival = computed(() => (p.value.jobs.includes('food') ? Math.min(HEADLINER.foodMax, HEADLINER.food * p.value.rides.filter((r) => r.open && RIDES[r.ride].type === 'Stall').length) : 0));
 const vision = computed(() => VISIONS.find((v) => v.name === p.value.vision));
@@ -47,7 +46,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 	<section class="space-y-3 rounded-lg border border-amber-500/60 bg-slate-900 p-4">
 		<h2 class="text-lg font-bold text-amber-200">Morning: open the gates</h2>
 		<template v-if="actors(G).includes(me)">
-			<p class="text-sm text-slate-300">A guest on their own color scores 1 rating. On another color they pay ${{ CONFIG.wrongColorCash[players] }}. Filling a 2-seat ride scores 1 more, and a 3-seat ride 2 more. Pick a color, then click empty seats. Your mascot goes to its best square, and scores {{ CONFIG.mascotRating * (p.jobs.includes('band') ? HEADLINER.band : 1) }} for each ride beside it with a guest.</p>
+			<p class="text-sm text-slate-300">A guest on their own color scores 1 rating. On another color they pay ${{ CONFIG.wrongColorCash[players] }}. Filling a 2-seat ride scores 1 more, and a 3-seat ride 2 more. Pick a color, then click empty seats.</p>
 			<div class="flex flex-wrap items-center gap-2">
 				<button v-for="t in GUEST_TYPES" :key="t" type="button" class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm disabled:opacity-40" :class="next === t ? 'border-white bg-slate-800' : 'border-slate-700'" :disabled="!waiting[t]" :aria-pressed="next === t" @click="color = t">
 					<GuestDots :guests="[t]" /> {{ t }} <strong>{{ waiting[t] }}</strong>
@@ -72,7 +71,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 			</ul>
 			<div class="flex flex-wrap items-center gap-3">
 				<button type="button" class="btn" :disabled="checkMove(G, me, 'seatGuests', [seating]) !== true" @click="emit('act', 'seatGuests', seating)">Seat these guests</button>
-				<span class="text-sm">This morning: <strong class="text-amber-300">+{{ totals.rating + mascot + festival }} rating</strong>, <strong class="text-emerald-300">${{ totals.cash + stallCash }}</strong><span v-if="stallCash" class="text-slate-400"> (${{ stallCash }} from stalls)</span><span v-if="festival" class="text-slate-400"> ({{ festival }} from the Food festival)</span><span v-if="mascot" class="text-slate-400"> ({{ mascot }} from your mascot)</span></span>
+				<span class="text-sm">This morning: <strong class="text-amber-300">+{{ totals.rating + festival }} rating</strong>, <strong class="text-emerald-300">${{ totals.cash + stallCash }}</strong><span v-if="stallCash" class="text-slate-400"> (${{ stallCash }} from stalls)</span><span v-if="festival" class="text-slate-400"> ({{ festival }} from the Food festival)</span></span>
 			</div>
 			<p v-if="vision" class="text-sm" :class="meetsVision(p, vision.name, seating) ? 'text-emerald-300' : 'text-slate-300'">{{ vision.name }} ({{ vision.text }}): {{ meetsVision(p, vision.name, seating) ? 'achieved' : 'not yet' }}</p>
 			<p v-if="left.length" class="text-sm text-slate-300">{{ freeSeat ? 'You still have empty seats.' : '' }} {{ p.jobs.includes('performers') ? `Street performers send up to ${HEADLINER.performers} waiting guests home happy for 1 rating each. The rest` : 'Guests without a seat' }} will leave for a rival this afternoon.</p>
