@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, HEADLINERS, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
@@ -15,6 +15,7 @@ import ParkGrid from '../components/ParkGrid.vue';
 import RideShape from '../components/RideShape.vue';
 import RideStats from '../components/RideStats.vue';
 import Tracks from '../components/Tracks.vue';
+import RivalPark from '../components/RivalPark.vue';
 import Scoreboard from '../components/Scoreboard.vue';
 import ShowsPanel from '../components/ShowsPanel.vue';
 import AuctionPanel from '../components/AuctionPanel.vue';
@@ -229,7 +230,7 @@ function confirm() {
 	move(pending.value.name, ...pending.value.args);
 }
 function onKey(e: KeyboardEvent) {
-	if (!mode.value || (e.target as HTMLElement).tagName === 'INPUT') return;
+	if (!mode.value || viewing.value != null || (e.target as HTMLElement).tagName === 'INPUT') return;
 	if (e.key === 'Escape') cancel();
 	else if (shape.value && e.key.toLowerCase() === 'r') rotation.value = (rotation.value + 1) % 4;
 	else if (shape.value && e.key.toLowerCase() === 'f') flipped.value = !flipped.value;
@@ -251,6 +252,9 @@ function closeGates() {
 	gatesSeen.value = true;
 	localStorage.setItem(gatesKey, '1');
 }
+
+/** The rival whose park is open for a look. */
+const viewing = ref<string | null>(null);
 
 function downloadLog() {
 	const data = { game: gameDef.id, match: props.matchID, players: Object.fromEntries(Object.keys(G.value.players).map((s) => [s, nameOf(s)])), events: G.value.record };
@@ -295,6 +299,7 @@ onUnmounted(() => {
 
 		<main v-else class="p-4 max-lg:p-2 max-lg:pb-28">
 			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
+			<RivalPark v-if="viewing != null" v-model="viewing" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :style-for="botStyle" />
 			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_47rem]'">
 			<!-- Always in view on a wide screen. On a phone these belong to the tabs. -->
 			<aside class="max-lg:contents lg:sticky lg:top-[4.5rem] lg:row-span-2 lg:max-h-[calc(100vh-5.5rem)] lg:space-y-3 lg:overflow-y-auto" aria-label="At a glance">
@@ -312,7 +317,7 @@ onUnmounted(() => {
 					</div>
 					<p v-if="myVision" class="mt-2 border-t border-slate-800 pt-2 text-sm leading-snug"><strong class="text-fuchsia-200">{{ myVision.name }}</strong><span class="block text-xs text-slate-300">{{ myVision.text }}</span></p>
 				</section>
-				<Scoreboard :class="on('rivals')" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
+				<Scoreboard :class="on('rivals')" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :acting="acting" :can-look="!choosingMaps" @look="viewing = $event" />
 				<ShowsPanel :class="on('info')" :G="G" :name-of="nameOf" :park-of="parkOf" />
 			</aside>
 
@@ -407,25 +412,6 @@ onUnmounted(() => {
 					/>
 				</section>
 
-				<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4" :class="on('rivals')">
-					<section v-for="o in opponents" :key="o.id" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-						<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-							<h2 class="flex items-center gap-1.5 leading-none font-bold" :style="{ color: colorOf(o.id) }"><Mascot :animal="parkOf(o.id).mascot" :token="colorOf(o.id)" class="size-7" />{{ nameOf(o.id) }}</h2>
-							<span class="text-sm text-slate-300">{{ parkOf(o.id).name }}</span>
-							<span v-if="botStyle(o.id)" class="text-sm text-slate-300">{{ botStyle(o.id)!.name }}. {{ botStyle(o.id)!.text }}.</span>
-							<span v-if="o.map && o.map !== 'Standard'" class="text-sm text-sky-200" :title="mapOf(o).text">{{ o.map }}</span>
-							<span class="text-sm">Rating {{ o.rating }}</span>
-							<span class="text-sm">Seats {{ openSeats(o) }}</span>
-							<span v-if="G.stage !== 'over'" class="text-sm">Line {{ countGuests(o.line) }} <GuestDots :guests="listGuests(o.line)" :size="16" /></span>
-							<span v-if="o.jobs.length" class="text-xs text-sky-200">Headliners: {{ o.jobs.map((id) => HEADLINERS.find((j) => j.id === id)!.name).join(', ') }}</span>
-							<span v-if="o.jobCards?.length" class="text-xs text-slate-400">{{ o.jobCards.length }} of {{ CONFIG.jobsPerSeason }} jobs</span>
-							<span v-if="o.cash != null" class="text-sm">Cash ${{ o.cash }}</span>
-							<span v-else-if="G.stage !== 'setup'" class="text-xs text-slate-400" title="Their money is hidden until the Grand Opening">Gates closed</span>
-						</div>
-						<p v-if="o.held.length" class="mb-2 text-xs text-slate-400">Waiting to be placed: {{ o.held.join(', ') }}</p>
-						<ParkGrid v-if="!choosingMaps" :label="`${nameOf(o.id)}'s park`" :player="o" />
-					</section>
-				</div>
 			</div>
 
 				<!-- Two columns when there's room: what you can do, then what's for sale and the news. -->
