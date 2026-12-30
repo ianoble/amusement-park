@@ -1,13 +1,13 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue';
 import { SERVER_URL } from '../config';
-import { PARKS } from '../components/theme';
+import { parkColors } from '../components/parkColors';
 import { gameDef, type PlayerColor } from '../logic/index';
 
 export interface MatchSeat {
 	id: string;
 	name: string | null;
-	/** The park color picked in the lobby, if any. */
-	color: PlayerColor | null;
+	/** Its park: the one picked in the lobby, unless an earlier seat already has it. */
+	color: PlayerColor;
 }
 
 /**
@@ -24,10 +24,8 @@ export function useMatchPlayers(matchID: Ref<string>) {
 			if (!res.ok) throw new Error();
 			const data = (await res.json()) as { players?: { id: number; name?: string; data?: { color?: string } }[] };
 			const next: Record<string, MatchSeat> = {};
-			for (const p of data.players ?? []) {
-				const color = p.data?.color && p.data.color in PARKS ? (p.data.color as PlayerColor) : null;
-				next[String(p.id)] = { id: String(p.id), name: p.name ?? null, color };
-			}
+			const colors = parkColors(data.players ?? []);
+			for (const p of data.players ?? []) next[String(p.id)] = { id: String(p.id), name: p.name ?? null, color: colors[p.id] };
 			seats.value = next;
 			if (Object.values(next).some((s) => !s.name)) schedule(4000);
 		} catch {

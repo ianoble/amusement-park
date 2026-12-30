@@ -7,10 +7,11 @@ import { gameDef, PLAYER_COLORS, type PlayerColor } from "../logic/index";
 import { SERVER_URL } from "../config";
 import Mascot from "../components/Mascot.vue";
 import ParkPicker from "../components/ParkPicker.vue";
+import { freeColors, parkColors } from "../components/parkColors";
 import { PARKS } from "../components/theme";
 import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchServerSessions } from "../composables/useAuth";
 
-const parkFor = (p: MatchPlayer) => PARKS[p.data?.color as PlayerColor] as (typeof PARKS)[PlayerColor] | undefined;
+const parkFor = (p: MatchPlayer) => PARKS[parkColors(hostedPlayers.value)[p.id]];
 
 const POLL_INTERVAL = 3000;
 
@@ -123,11 +124,7 @@ const joinModalMatchID = ref<string | null>(null);
 const joinModalColor = ref<PlayerColor>(PLAYER_COLORS[0]);
 function openJoinModal(game: MatchInfo) {
 	joinModalMatchID.value = game.matchID;
-	const taken = new Set(
-		game.players.map((p) => p.data?.color).filter(Boolean) as string[],
-	);
-	const available = PLAYER_COLORS.filter((c) => !taken.has(c));
-	joinModalColor.value = available[0] ?? PLAYER_COLORS[0];
+	joinModalColor.value = freeColors(game.players)[0] ?? PLAYER_COLORS[0];
 }
 function closeJoinModal() {
 	joinModalMatchID.value = null;
@@ -135,10 +132,7 @@ function closeJoinModal() {
 const joinModalAvailableColors = computed(() => {
 	if (!joinModalMatchID.value) return [];
 	const game = openGames.value.find((g) => g.matchID === joinModalMatchID.value);
-	const taken = new Set(
-		(game?.players ?? []).map((p) => p.data?.color).filter(Boolean) as string[],
-	);
-	return PLAYER_COLORS.filter((c) => !taken.has(c));
+	return freeColors(game?.players ?? []);
 });
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -405,8 +399,7 @@ const fillingBots = ref(false);
 
 /** First lobby colour no seat has taken yet (bots get one so colours never clash). */
 function nextFreeColor(players: MatchPlayer[], alsoTaken: string[]): PlayerColor | undefined {
-	const taken = new Set([...players.map((p) => p.data?.color).filter(Boolean), ...alsoTaken] as string[]);
-	return PLAYER_COLORS.find((c) => !taken.has(c));
+	return freeColors(players).find((c) => !alsoTaken.includes(c));
 }
 
 function saveBotCredentials(mID: string, playerID: string, credentials: string) {
@@ -866,12 +859,12 @@ onUnmounted(stopPolling);
 						</div>
 						<ul class="space-y-2">
 							<li v-for="p in hostedPlayers" :key="p.id" class="flex items-center gap-3 px-3 py-2.5 bg-slate-900 rounded-lg">
-								<Mascot v-if="p.name && parkFor(p)" :animal="parkFor(p)!.mascot" :token="parkFor(p)!.hex" class="size-7 shrink-0" />
+								<Mascot v-if="p.name" :animal="parkFor(p).mascot" :token="parkFor(p).hex" class="size-7 shrink-0" />
 								<span v-else class="w-2 h-2 rounded-full shrink-0 bg-slate-600" />
 								<span class="text-sm" :class="p.name ? 'text-white' : 'text-slate-600'">
 									{{ p.name || "Waiting..." }}
 								</span>
-								<span v-if="p.name && parkFor(p)" class="text-xs text-slate-400">{{ parkFor(p)!.name }}</span>
+								<span v-if="p.name" class="text-xs text-slate-400">{{ parkFor(p).name }}</span>
 								<span v-if="p.id === 0" class="ml-auto text-xs text-slate-500">Host</span>
 							</li>
 						</ul>

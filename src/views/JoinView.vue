@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { saveSession, loadSession } from '@engine/client';
+import { freeColors } from '../components/parkColors';
 import { gameDef, PLAYER_COLORS, type PlayerColor } from '../logic/index';
 import { SERVER_URL } from '../config';
 import ParkPicker from '../components/ParkPicker.vue';
@@ -51,24 +52,16 @@ async function fetchMatchPlayers() {
 	if (!res.ok) return;
 	const data = (await res.json()) as { players?: Array<{ id: number; name?: string; data?: { color?: string } }> };
 	matchPlayers.value = data.players ?? [];
-	const taken = new Set(
-		(matchPlayers.value ?? []).map((p) => p.data?.color).filter(Boolean) as string[],
-	);
-	const available = PLAYER_COLORS.filter((c) => !taken.has(c));
+	const available = freeColors(matchPlayers.value);
 	if (available.length && !available.includes(selectedColor.value)) {
-		selectedColor.value = available[0] as PlayerColor;
+		selectedColor.value = available[0];
 	}
 }
 watch(status, (s) => {
 	if (s === 'ready') fetchMatchPlayers();
 });
 
-const availableColors = computed(() => {
-	const taken = new Set(
-		matchPlayers.value.map((p) => p.data?.color).filter(Boolean) as string[],
-	);
-	return PLAYER_COLORS.filter((c) => !taken.has(c));
-});
+const availableColors = computed(() => freeColors(matchPlayers.value));
 
 async function handleAuth() {
 	const ok = authMode.value === 'register'
