@@ -418,7 +418,7 @@ function startNextQuarter(c: MoveCtx) {
 	for (const p of Object.values(G.players)) p.lineOrder = null;
 	log(G, null, `${season(G)} begins.`);
 	if (isWinter(G)) {
-		for (const p of Object.values(G.players)) p.renovations = CONFIG.renovations;
+		for (const p of Object.values(G.players)) p.renovating = true;
 		G.headlinerDeck = c.random.Shuffle(HEADLINERS.map((j) => j.id));
 		G.headliners = G.headlinerDeck.splice(-CONFIG.headlinersShown);
 	}
@@ -751,7 +751,6 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		if (def.type !== 'Stall') c.G.supply[name]--;
 		const [old] = overlappedRides(p, name, placedCells(name, placement));
 		log(c.G, p.id, `built ${name} for $${def.cost}${old ? `, replacing ${old.ride}` : ''} (${plural(def.weeks, 'week')})`);
-		if (old) p.renovations!--;
 		const wasOpen = p.rides.filter((r) => r.open);
 		p.rides = p.rides.filter((r) => r !== old);
 		placeRide(c, name, placement, overtime);

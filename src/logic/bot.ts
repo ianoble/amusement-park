@@ -448,7 +448,7 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 			const base = rideValue(G, ride) - def.rating + appeal(G, me, ride, style) / 2 - cost * WINTER_DOLLAR;
 			const spot = bestSpot(me, ride);
 			if (spot) add({ move, args: [ride, spot.placement] }, base + spot.gain, def.weeks);
-			const swap = move === 'install' || me.renovations ? bestSwap(G, me, ride) : null;
+			const swap = bestSwap(G, me, ride);
 			if (swap) add({ move, args: [ride, swap.placement] }, base + swap.gain - swap.lost, def.weeks);
 		}
 	}

@@ -607,14 +607,15 @@ describe('Big Debut', () => {
 		expect(g.p(a).score!.start).toBe(Math.ceil(before / 2) + ride.rating);
 		expect(g.p(g.other(a)).score!.start).toBe(Math.ceil(before / 2));
 	});
-	it('lets one new ride replace an old one, and only in winter', () => {
+	it('lets new rides replace old ones, but only in winter', () => {
 		const g = winterGame();
 		const a = g.cur();
 		g.tweak((G) => (G.players[g.other(a)].week = 51));
 		// Gardens stand at (8, 5).
 		g.must(a, 'build', 'Teacups', at(8, 5));
 		expect(g.p(a).rides.map((r) => r.ride).sort()).toEqual(['Ferris Wheel', 'Log Flume', 'Teacups']);
-		expect(checkMove(g.G(), a, 'build', ['Arcade', at(6, 2)])).not.toBe(true);
+		// There's no limit, but each ride replaces only 1.
+		expect(checkMove(g.G(), a, 'build', ['Arcade', at(6, 2)])).toBe(true);
 		g.tweak((G) => (G.players[a].held = ['Antique Carousel']));
 		expect(checkMove(g.G(), a, 'install', ['Antique Carousel', at(6, 2)])).toBe(true);
 		const spring = newGame();

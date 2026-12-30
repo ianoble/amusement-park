@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 16,
+	rules: 17,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -83,8 +83,6 @@ export const CONFIG = {
 	jobCopies: 3,
 	/** Every job pays this, on top of what the card does. */
 	jobPay: 1,
-	/** How many times a player's new rides can replace old ones in winter. Used rides always can. */
-	renovations: 1,
 
 	showsRevealed: 3,
 	showRating: 3,

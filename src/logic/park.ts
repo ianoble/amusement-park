@@ -61,14 +61,14 @@ export function occupied(park: Park): Set<string> {
 	return new Set([...landmarkAt(park).keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
 }
 
-/** Your rides that a used ride on these squares would have to replace. New rides and stalls can't replace anything. */
-export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovations'>, ride: string, cells: Cell[]): PlacedRide[] {
-	if (!RIDES[ride].used && (!park.renovations || RIDES[ride].type === 'Stall')) return [];
+/** Your rides that a ride on these squares would have to replace. New rides can replace one only in winter, and stalls never can. */
+export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovating'>, ride: string, cells: Cell[]): PlacedRide[] {
+	if (!RIDES[ride].used && (!park.renovating || RIDES[ride].type === 'Stall')) return [];
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	return park.rides.filter((r) => RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => keys.has(cellKey(...c))));
 }
 
-/** true, or why this ride can't go on these squares. A used ride may replace one ride it overlaps. */
+/** true, or why this ride can't go on these squares. A used ride, or in winter any ride, may replace one ride it overlaps. */
 export function checkRide(p: PlayerState, ride: string, cells: Cell[]): true | string {
 	const [old, another] = overlappedRides(p, ride, cells);
 	if (another) return 'It can only replace 1 ride';

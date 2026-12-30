@@ -75,8 +75,8 @@ export interface PlayerState {
 	circleRating: number;
 	/** Headliner cards taken in winter. */
 	jobs: HeadlinerId[];
-	/** In winter: how many more new rides may replace an old one. */
-	renovations?: number;
+	/** True in winter, when new rides may replace old ones too. */
+	renovating?: boolean;
 	/** Job cards done this season. */
 	jobCards?: SeasonJobId[];
 	/** Rides (by uid) it has painted. */
