@@ -478,7 +478,7 @@ onUnmounted(() => {
 				</div>
 				<div class="max-lg:contents lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:col-start-4 min-[106rem]:row-span-2 min-[106rem]:row-start-2'">
 					<section v-if="G.stage === 'play'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
-						<h2 class="mb-1 text-sm font-semibold text-slate-300">New rides</h2>
+						<h2 class="mb-1 text-sm font-semibold text-slate-300">Ride Lot</h2>
 							<button
 								v-for="r in [...NEW_RIDES, ...STALLS]"
 								:key="r.name"
