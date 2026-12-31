@@ -148,6 +148,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		case 'build': {
 			const def = Object.hasOwn(RIDES, String(args[0])) ? RIDES[String(args[0])] : null;
 			if (!def || def.used) return 'No such ride';
+			if (!onSale(G, def.name)) return `${def.name} arrives in ${SEASONS[def.arrives! - 1].toLowerCase()}`;
 			if (isRide(def.type) && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
 			if (def.type === 'Scenery' && me.rides.some((r) => r.ride === def.name)) return `Your park already has its ${def.name}`;
 			if (cash < def.cost) return `${def.name} costs $${def.cost}`;
@@ -420,6 +421,8 @@ function startNextQuarter(c: MoveCtx) {
 	G.stage = 'play';
 	for (const p of Object.values(G.players)) p.lineOrder = null;
 	log(G, null, `${season(G)} begins.`);
+	const arrived = NEW_RIDES.filter((r) => r.arrives === G.quarter).map((r) => r.name);
+	if (arrived.length) log(G, null, `Now on sale: ${arrived.join(', ')} and all the scenery.`);
 	if (isWinter(G)) {
 		for (const p of Object.values(G.players)) p.renovating = true;
 		G.headlinerDeck = c.random.Shuffle(HEADLINERS.map((j) => j.id));
@@ -1103,6 +1106,9 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	record(G, 'setup', null, { players: numPlayers, dealer: G.dealer, firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: structuredClone(CONFIG) });
 	return G;
 }
+
+/** Whether the season it arrives in has begun. It can still be sold out. */
+export const onSale = (G: ParkState, name: string) => G.quarter >= (RIDES[name].arrives ?? 1);
 
 export const AmusementParkGame: Game<ParkState> = {
 	name: 'amusement-park',

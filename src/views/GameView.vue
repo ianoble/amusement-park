@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, isRide, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
+import { CONFIG, isRide, LATE_SEASON, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, onSale, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay, rehearsalRating } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
@@ -480,7 +480,7 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">Ride Lot</h2>
 							<button
-								v-for="r in [...NEW_RIDES, ...STALLS]"
+								v-for="r in [...NEW_RIDES.filter((x) => onSale(G!, x.name)), ...STALLS]"
 								:key="r.name"
 								type="button"
 								class="ride-row"
@@ -492,6 +492,8 @@ onUnmounted(() => {
 								<RideStats :ride="r.name" class="flex-1" />
 								<span class="text-right"><strong class="block text-emerald-300">${{ r.cost }}</strong><span class="text-xs text-slate-400">{{ RIDES[r.name].type === 'Stall' ? 'No limit' : G.supply[r.name] ? `${G.supply[r.name]} left` : 'Sold out' }}</span></span>
 							</button>
+						<p v-if="G.quarter < LATE_SEASON" class="mt-2 text-xs text-slate-400">Arriving in {{ SEASONS[LATE_SEASON - 1].toLowerCase() }}: {{ NEW_RIDES.filter((r) => r.arrives).map((r) => r.name).join(', ') }} and your scenery.</p>
+						<template v-else>
 						<h2 class="mt-3 text-sm font-semibold text-slate-300">Your scenery</h2>
 						<p class="mb-1 text-xs text-slate-400">Never needs a path. 1 of each for your park</p>
 							<button
@@ -507,6 +509,7 @@ onUnmounted(() => {
 								<RideStats :ride="s.name" class="flex-1" />
 								<span class="text-right"><strong class="block text-emerald-300">${{ s.cost }}</strong><span v-if="hasScenery(s.name)" class="text-xs text-slate-400">Built</span></span>
 							</button>
+						</template>
 					</section>
 
 					<section v-if="G.stage === 'play' || G.stage === 'setup'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3" :class="on('info')">

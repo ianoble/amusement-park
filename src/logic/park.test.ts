@@ -59,7 +59,7 @@ describe('beside quirks', () => {
 		expect(park(paths, [['Haunted House', 6, 5], ['Teacups', 6, 8], ['Arcade', 4, 5]]).rides[0].rating).toBe(1);
 	});
 	it('Pirate Ship gains 1 beside Water', () => {
-		expect(park(paths, [['Pirate Ship', 8, 5], ['Lazy River', 5, 5]]).rides[0].rating).toBe(3);
+		expect(park(paths, [['Pirate Ship', 8, 5], ['Wave Pool', 5, 5]]).rides[0].rating).toBe(3);
 	});
 	it('Carousel gains 1 beside Gardens only', () => {
 		expect(park(paths, [['Antique Carousel', 8, 5], ['Gardens', 6, 5]]).rides[0].rating).toBe(6);
@@ -196,13 +196,13 @@ describe('optional maps', () => {
 		}
 	});
 	it('a dock opens the whole shore, and only a dock does', () => {
-		const rides: [string, number, number][] = [['Arcade', 2, 1], ['Lazy River', 4, 5]];
+		const rides: [string, number, number][] = [['Arcade', 2, 1], ['Wave Pool', 4, 5]];
 		const dry = park(west.slice(0, -1), rides, 'Lakeside');
 		expect([ferryRuns(dry), ...dry.rides.map((r) => r.open)]).toEqual([false, false, false]);
 		const wet = park(west, rides, 'Lakeside');
 		expect([ferryRuns(wet), ...wet.rides.map((r) => r.open)]).toEqual([true, true, true]);
-		// Lazy River: 2, and 1 for the lake.
-		expect(wet.rides[1].rating).toBe(3);
+		// Wave Pool: 3, and 1 for the lake.
+		expect(wet.rides[1].rating).toBe(4);
 		// A path on the far shore is joined up too, so a ride beside it opens.
 		expect(park([...west, [2, 4], [2, 5]], [['Arcade', 2, 6]], 'Lakeside').rides[0].open).toBe(true);
 	});
@@ -241,8 +241,8 @@ describe('optional maps', () => {
 		expect(park([[9, 3]], [['Monorail', 2, 2, 1]], 'Hillside').rides[0].rating).toBe(5);
 	});
 	it('city crowds pay for each building touched, and the fountain is water', () => {
-		const p = park([[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [5, 2]], [['Lazy River', 2, 2]], 'City Block');
-		expect([p.rides[0].open, p.rides[0].income, p.rides[0].rating]).toEqual([true, 5, 3]);
+		const p = park([[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [5, 2]], [['Wave Pool', 2, 2]], 'City Block');
+		expect([p.rides[0].open, p.rides[0].income, p.rides[0].rating]).toEqual([true, 4, 4]);
 	});
 	it('the old fairground starts with an open ride over a hidden circle', () => {
 		const p = park([], [], 'Old Fairground');

@@ -1,6 +1,6 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
 import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
-import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
+import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, onSale, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, rehearsalRating, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
 import { edgesReached, visionOf, visionProgress, visionShare } from './visions';
@@ -98,6 +98,8 @@ const visionGain = (before: number, after: PlayerState) => 2 * (visionPoints(aft
 
 /** Everything from winter on scores double, so there a bot counts 2 rating as 1 point. */
 const points = (p: PlayerState, rating: number) => (p.renovating ? rating / 2 : rating);
+
+const forSale = (G: ParkState, ride: string) => onSale(G, ride) && G.supply[ride] > 0;
 
 /** Rough worth in points (2 rating on opening day): a ride's rating counts double if it opens in winter, plus seats and the preview days still to come. */
 function rideValue(G: ParkState, ride: string): number {
@@ -374,7 +376,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		const plan = winterPlan(G, me, style);
 		if (plan.move !== 'rest') return plan;
 		// Nothing left to do inside the park, so try to open up some more of it.
-		const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= cash).map((r) => r.name)];
+		const wants = [...me.held, ...NEW_RIDES.filter((r) => forSale(G, r.name) && r.cost <= cash).map((r) => r.name)];
 		const out = me.paths.length && (countGuests(me.line) || wants.length) ? wayOut(me, wants, pathPlans(G, me, rand), weeksLeft) : null;
 		return out ? lay(out) : plan;
 	}
@@ -406,7 +408,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	};
 	// Keep enough money for a favorite that the next preview day would pay for.
 	const dayPay = isWinter(G) ? 0 : me.rides.filter((r) => r.open).reduce((n, r) => n + r.income, 0);
-	const dream = NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost > cash && r.cost <= cash + dayPay && r.weeks <= weeksLeft - (CONFIG.quarterLength * G.quarter - me.week))
+	const dream = NEW_RIDES.filter((r) => forSale(G, r.name) && r.cost > cash && r.cost <= cash + dayPay && r.weeks <= weeksLeft - (CONFIG.quarterLength * G.quarter - me.week))
 		.map((r) => ({ ...r, score: scoreOf(r.name, r.rating, r.cost) }))
 		.sort((a, b) => b.score - a.score)[0];
 	const spoilsPlan = (ride: string, cost: number) => !!dream && cash - cost + dayPay < dream.cost && scoreOf(ride, RIDES[ride].rating, cost) < dream.score;
@@ -417,7 +419,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		const worth = swap ? rideValue(G, ride) - def.rating / 2 + swap.gain / 2 - swap.lost : 0;
 		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: (worth + appeal(G, me, ride, style)) / def.weeks ** style.hurry });
 	}
-	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
+	for (const r of NEW_RIDES) if (forSale(G, r.name) && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
 	for (const s of visionStalls(me)) if (s.weeks <= weeksLeft && s.gain > 0.3) options.push({ m: s.m, score: s.gain / s.weeks ** style.hurry });
 	options.sort((a, b) => b.score - a.score);
 	if (options.length) {
@@ -432,7 +434,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		return checked.sort((a, b) => b.score - a.score)[0].m;
 	}
 	// Something affordable or waiting has nowhere to go: extend the path.
-	const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= (me.cash ?? 0)).map((r) => r.name)].filter((r) => RIDES[r].weeks < weeksLeft);
+	const wants = [...me.held, ...NEW_RIDES.filter((r) => forSale(G, r.name) && r.cost <= (me.cash ?? 0)).map((r) => r.name)].filter((r) => RIDES[r].weeks < weeksLeft);
 	const scenery = G.quarter > 1 ? sceneryPlans(G, me)[0] : undefined;
 	if (scenery && scenery.score > (job?.score ?? 0)) return scenery.m;
 	if (wants.length) {
@@ -513,7 +515,7 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 	const add = (m: BotMove, value: number, weeks: number) => value > 0.3 && weeks <= weeksLeft && checkMove(G, me.id, m.move, m.args) === true && found.push({ m, score: value / weeks });
 	if (second !== 'build') {
 		const seen = new Set<string>();
-		for (const { ride, move, cost } of [...me.held.map((ride) => ({ ride, move: 'install', cost: 0 })), ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= cash).map((r) => ({ ride: r.name, move: 'build', cost: r.cost }))]) {
+		for (const { ride, move, cost } of [...me.held.map((ride) => ({ ride, move: 'install', cost: 0 })), ...NEW_RIDES.filter((r) => forSale(G, r.name) && r.cost <= cash).map((r) => ({ ride: r.name, move: 'build', cost: r.cost }))]) {
 			const def = RIDES[ride];
 			if (def.weeks > weeksLeft || seen.has(ride)) continue;
 			seen.add(ride);

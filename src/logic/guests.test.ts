@@ -19,10 +19,10 @@ describe('preview day', () => {
 		expect(previewDay(p)).toEqual({ total: 1, rides: [{ ride: 'Snack Stand', guests: [], paid: 1 }] });
 	});
 	it('gives up a match when opening another ride pays more', () => {
-		// Two Family guests: both on Go-Karts pays 4 + 2, but one each pays 4 + 1 + 2.
-		const p = park(col(5, 9, 5), [['Go-Karts', 7, 2], ['Ferris Wheel', 5, 2]]);
+		// Two Family guests: both on the Miniature Railway pays 3 + 2, but one each pays 3 + 1 + 2.
+		const p = park(col(5, 9, 5), [['Miniature Railway', 7, 2], ['Ferris Wheel', 5, 2]]);
 		p.line = { ...noGuests(), Family: 2 };
-		expect(previewDay(p).total).toBe(7);
+		expect(previewDay(p).total).toBe(6);
 	});
 });
 
@@ -52,10 +52,10 @@ describe('opening morning', () => {
 });
 
 describe('visions', () => {
-	const p = park(col(4, 9, 2), [['Drop Tower', 8, 5], ['Go-Karts', 5, 5], ['Swing Ride', 2, 5], ['Bumper Cars', 7, 1], ['Mini Golf', 5, 0]]);
+	const p = park(col(4, 9, 2), [['Drop Tower', 8, 5], ['Miniature Railway', 5, 5], ['Swing Ride', 2, 5], ['Bumper Cars', 7, 1], ['Mini Golf', 5, 0]]);
 	const uid = Object.fromEntries(p.rides.map((r) => [r.ride, r.uid]));
 	it('count matches, used rides and empty seats', () => {
-		expect(meetsVision(p, 'Thrill Capital', { [uid['Drop Tower']]: ['Thrill'], [uid['Swing Ride']]: ['Thrill'], [uid['Go-Karts']]: ['Thrill'] })).toBe(false);
+		expect(meetsVision(p, 'Thrill Capital', { [uid['Drop Tower']]: ['Thrill'], [uid['Swing Ride']]: ['Thrill'], [uid['Miniature Railway']]: ['Thrill'] })).toBe(false);
 		expect(meetsVision(p, 'Second Chances', { [uid['Swing Ride']]: ['Water'], [uid['Mini Golf']]: ['Charm'] })).toBe(false);
 		expect(meetsVision(p, 'Full House', { [uid['Drop Tower']]: ['Thrill'] })).toBe(false);
 		expect(meetsVision(park([], []), 'Full House', {})).toBe(false);
@@ -97,7 +97,7 @@ describe('visions about the layout', () => {
 	});
 	it('Small Wonders counts printed seats, and Not an Inch counts squares under rides and stalls', () => {
 		const many = (n: number, ride: string, size: number) => ({ ...park(path, []), rides: Array.from({ length: n }, (_, i) => ({ uid: String(i), ride, cells: Array(size).fill([0, 0]), built: true, open: true, rating: 0, income: 0 })) });
-		expect([met(many(6, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Go-Karts', 4), 'Small Wonders')]).toEqual([false, true, false]);
+		expect([met(many(6, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Miniature Railway', 4), 'Small Wonders')]).toEqual([false, true, false]);
 		expect(met({ ...many(7, 'Arcade', 4), extraSeat: '0' }, 'Small Wonders')).toBe(true);
 		expect([met(many(4, 'Arcade', 11), 'Not an Inch to Spare'), met(many(5, 'Snack Stand', 14), 'Not an Inch to Spare')]).toEqual([false, true]);
 	});

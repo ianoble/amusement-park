@@ -77,6 +77,15 @@ describe('calendar', () => {
 		g.finishQuarter();
 		expect([g.p('0').week, g.G().stage]).toEqual([52, 'over']);
 	});
+	it('sells some rides and all scenery only from summer', () => {
+		const g = newGame();
+		const a = g.cur();
+		expect(checkMove(g.G(), a, 'build', ['Zip Line', at(7, 0)])).toBe('Zip Line arrives in summer');
+		expect(checkMove(g.G(), a, 'build', ['Statue', at(7, 0)])).toBe('Statue arrives in summer');
+		g.tweak((G) => (G.quarter = 2));
+		expect(checkMove(g.G(), a, 'build', ['Zip Line', at(7, 0)])).toBe(true);
+		expect(checkMove(g.G(), a, 'build', ['Statue', at(7, 0)])).toBe(true);
+	});
 	it('limits supply, cash and path squares', () => {
 		const g = newGame();
 		const a = g.cur();
@@ -169,10 +178,10 @@ describe('actions', () => {
 	it('Overtime skips weeks for $2 each, but never the last one', () => {
 		const g = newGame();
 		const a = g.cur();
-		g.tweak((G) => (G.players[a].cash = 13));
-		expect(g.act(a, 'build', 'Lazy River', at(5, 0, 0), 4)).toBe(false);
-		expect(g.act(a, 'build', 'Lazy River', at(5, 0, 0), -1)).toBe(false);
-		g.must(a, 'build', 'Lazy River', at(5, 0, 0), 3);
+		g.tweak((G) => (G.players[a].cash = 14));
+		expect(g.act(a, 'build', 'Log Flume', at(5, 0, 0), 4)).toBe(false);
+		expect(g.act(a, 'build', 'Log Flume', at(5, 0, 0), -1)).toBe(false);
+		g.must(a, 'build', 'Log Flume', at(5, 0, 0), 3);
 		expect([g.p(a).week, g.p(a).cash, g.p(a).rides[0].built]).toEqual([1, 1, true]);
 	});
 	it('circles pay once when a ride or stall covers them, even closed, and not for paths', () => {
@@ -464,7 +473,7 @@ describe('auction', () => {
 		g.tweak((G) => {
 			const p = G.players[a];
 			p.paths = [[9, 4], [8, 4], [7, 4], [6, 4], [5, 4]];
-			p.rides = [mk('a', 'Go-Karts', 7, 5), mk('b', 'Arcade', 5, 5), mk('s', 'Snack Stand', 9, 3)];
+			p.rides = [mk('a', 'Bumper Boats', 7, 5), mk('b', 'Arcade', 5, 5), mk('s', 'Snack Stand', 9, 3)];
 			p.held = ['Antique Carousel', 'Looping Coaster', 'Swing Ride'];
 			p.circles = ['9,9'];
 			p.jobs = ['crew'];
@@ -479,7 +488,7 @@ describe('auction', () => {
 		g.must(a, 'install', 'Antique Carousel', at(7, 5));
 		expect(g.p(a).rides.map((r) => r.ride).sort()).toEqual(['Antique Carousel', 'Arcade', 'Snack Stand']);
 		expect([g.p(a).week, g.p(a).cash, g.p(a).rating, g.p(a).circles]).toEqual([week! + 1, cash, 5, ['9,9']]);
-		expect(g.G().log.some((l) => /placed Antique Carousel, replacing Go-Karts/.test(l.text))).toBe(true);
+		expect(g.G().log.some((l) => /placed Antique Carousel, replacing Bumper Boats/.test(l.text))).toBe(true);
 	});
 	it('with 3 players nominations go around the table and the Dealer stays out', () => {
 		const g = newGame('p3', 3);
@@ -656,7 +665,10 @@ describe('scenery', () => {
 	it('goes where no path reaches, one of each, and can be demolished', () => {
 		const g = newGame();
 		const a = g.cur();
-		g.tweak((G) => (G.players[g.other(a)].week = 12));
+		g.tweak((G) => {
+			G.quarter = 2;
+			G.players[g.other(a)].week = 12;
+		});
 		g.must(a, 'build', 'Topiary', at(3, 4));
 		expect([g.p(a).rating, g.p(a).cash, g.p(a).week]).toEqual([2, 10, 1]);
 		expect(checkMove(g.G(), a, 'build', ['Topiary', at(7, 4)])).toMatch(/already/);

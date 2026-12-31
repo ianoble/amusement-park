@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 21,
+	rules: 22,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -440,6 +440,8 @@ export interface NewRide {
 	seats: number;
 	/** Before the adjustment for player count (CONFIG.extraRideCopies). */
 	copies: number;
+	/** The season it goes on sale, if that isn't spring. */
+	arrives?: number;
 }
 
 export interface UsedRide {
@@ -471,17 +473,18 @@ export interface UsedRide {
 	backRow?: number;
 }
 
+/** Some new rides and all the scenery wait for this season, so that there's less to choose from at the start. */
+export const LATE_SEASON = 2;
+
 export const NEW_RIDES: NewRide[] = [
 	{ name: 'Arcade', type: 'Family', shape: ['XX', 'XX'], weeks: 1, cost: 4, income: 2, rating: 0, seats: 1, copies: 3 },
 	{ name: 'Teacups', type: 'Family', shape: ['.X.', 'XXX'], weeks: 2, cost: 4, income: 2, rating: 1, seats: 1, copies: 3 },
 	{ name: 'Gardens', type: 'Charm', shape: ['XXX', 'XXX'], weeks: 2, cost: 3, income: 0, rating: 4, seats: 1, copies: 2 },
-	{ name: 'Go-Karts', type: 'Family', shape: ['XXX', 'XXX', 'XXX'], weeks: 3, cost: 5, income: 4, rating: 0, seats: 2, copies: 2 },
-	{ name: 'Ferris Wheel', type: 'Charm', shape: ['XXXX'], weeks: 3, cost: 5, income: 2, rating: 3, seats: 1, copies: 2 },
+	{ name: 'Ferris Wheel', type: 'Charm', shape: ['XXXX'], weeks: 3, cost: 5, income: 2, rating: 3, seats: 1, copies: 2, arrives: LATE_SEASON },
 	{ name: 'Kiddie Coaster', type: 'Family', shape: ['XXXX.', '.XXXX'], weeks: 3, cost: 6, income: 3, rating: 2, seats: 2, copies: 3 },
-	{ name: 'Zip Line', type: 'Thrill', shape: ['XXXXX'], weeks: 3, cost: 6, income: 2, rating: 3, seats: 1, copies: 2 },
+	{ name: 'Zip Line', type: 'Thrill', shape: ['XXXXX'], weeks: 3, cost: 6, income: 2, rating: 3, seats: 1, copies: 2, arrives: LATE_SEASON },
 	{ name: 'Drop Tower', type: 'Thrill', shape: ['XX', 'XX'], weeks: 3, cost: 7, income: 3, rating: 2, seats: 1, copies: 3 },
-	{ name: 'Lazy River', type: 'Water', shape: ['XXXX', 'X..X', 'X..X'], weeks: 4, cost: 6, income: 3, rating: 2, seats: 2, copies: 2 },
-	{ name: 'Log Flume', type: 'Water', shape: ['XXXXXX', 'X.....'], weeks: 4, cost: 7, income: 3, rating: 3, seats: 2, copies: 2 },
+	{ name: 'Log Flume', type: 'Water', shape: ['XXXXXX', 'X.....'], weeks: 4, cost: 7, income: 3, rating: 3, seats: 2, copies: 3 },
 	{ name: 'Steel Coaster', type: 'Thrill', shape: ['XXXXX', 'XXXXX', 'XXX..', 'XXX..'], weeks: 6, cost: 10, income: 5, rating: 4, seats: 3, copies: 2 },
 ];
 
@@ -529,11 +532,11 @@ export const SCENERY: Omit<NewRide, 'type' | 'copies' | 'seats'>[] = [
 	{ name: 'Parking Lot', shape: ['XX', 'XX'], weeks: 1, cost: 2, income: 2, rating: 0 },
 ];
 
-export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; minBid: number };
+export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; minBid: number; arrives?: number };
 
 /** New and used rides in one shape, by name. */
 export const RIDES: Record<string, RideDef> = Object.fromEntries([
-	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const })), ...SCENERY.map((s) => ({ ...s, type: 'Scenery' as const, seats: 0, noPath: true }))].map((r) => [r.name, { ...r, minBid: 0, used: false }]),
+	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const })), ...SCENERY.map((s) => ({ ...s, type: 'Scenery' as const, seats: 0, noPath: true, arrives: LATE_SEASON }))].map((r) => [r.name, { ...r, minBid: 0, used: false }]),
 	...USED_RIDES.map((r) => [r.name, { ...r, cost: 0, used: true }]),
 	...[
 		{ name: OLD_RIDE.worn, rating: 0, seats: 1, used: false },
