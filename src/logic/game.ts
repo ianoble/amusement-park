@@ -1,7 +1,7 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, USED_RIDES, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId, type SeasonJobId } from '../data/gameConfig';
+import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, USED_RIDES, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId, type SeasonJobId } from '../data/gameConfig';
 import { visionOf } from './visions';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark, startPark, wornRide } from './park';
@@ -148,7 +148,8 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		case 'build': {
 			const def = Object.hasOwn(RIDES, String(args[0])) ? RIDES[String(args[0])] : null;
 			if (!def || def.used) return 'No such ride';
-			if (def.type !== 'Stall' && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
+			if (isRide(def.type) && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
+			if (def.type === 'Scenery' && me.rides.some((r) => r.ride === def.name)) return `Your park already has its ${def.name}`;
 			if (cash < def.cost) return `${def.name} costs $${def.cost}`;
 			return placement(def.name, args[1], args[2], def.cost);
 		}
@@ -206,7 +207,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			if (me.week + job.weeks > quarterLine(G)) return 'That runs past the end of the season';
 			const choice = args[1];
 			if (job.id === 'late' || job.id === 'paint') {
-				if (!me.rides.some((r) => r.open && r.uid === choice && RIDES[r.ride].type !== 'Stall')) return 'Choose one of your open rides';
+				if (!me.rides.some((r) => r.open && r.uid === choice && isRide(RIDES[r.ride].type))) return 'Choose one of your open rides';
 				return job.id === 'paint' && me.painted?.includes(String(choice)) ? 'That ride is already painted' : true;
 			}
 			if (job.id === 'radio') return G.town.includes(choice as GuestType) ? true : 'Choose a guest from the town';
@@ -343,7 +344,8 @@ function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
 	if (isWinter(G)) ride.debut = true;
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
 	refreshPark(p);
-	log(G, p.id, ride.open ? `opened ${ride.ride}${ride.debut && ride.rating ? ` for double rating (${ride.rating})` : ''}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
+	const scenery = RIDES[ride.ride].type === 'Scenery';
+	log(G, p.id, scenery ? `finished ${ride.ride}` : ride.open ? `opened ${ride.ride}${ride.debut && ride.rating ? ` for double rating (${ride.rating})` : ''}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
 	logMap();
 	logOpenings(G, p, wasOpen, uid);
 }
@@ -748,7 +750,7 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const p = c.G.players[c.playerID];
 		const def = RIDES[name];
 		p.cash = cashOf(p) - def.cost;
-		if (def.type !== 'Stall') c.G.supply[name]--;
+		if (isRide(def.type)) c.G.supply[name]--;
 		const [old] = overlappedRides(p, name, placedCells(name, placement));
 		log(c.G, p.id, `built ${name} for $${def.cost}${old ? `, replacing ${old.ride}` : ''} (${plural(def.weeks, 'week')})`);
 		const wasOpen = p.rides.filter((r) => r.open);

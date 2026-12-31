@@ -90,7 +90,7 @@ describe('visions about the layout', () => {
 		expect([met(at([[0, 0], [9, 9]]), 'End to End'), met(at([[0, 3], [5, 0], [9, 5]]), 'End to End')]).toEqual([true, false]);
 	});
 	it('Snack Break needs 2 stalls that each touch 2 open rides', () => {
-		const rides: [string, number, number][] = [['Arcade', 8, 5], ['Teacups', 5, 5], ['Snack Stand', 7, 5], ['Arcade', 2, 5], ['Snack Stand', 4, 5]];
+		const rides: [string, number, number][] = [['Arcade', 8, 5], ['Drop Tower', 5, 5], ['Snack Stand', 7, 5], ['Arcade', 2, 5], ['Snack Stand', 4, 5]];
 		expect(met(park(path, rides), 'Snack Break')).toBe(true);
 		expect(met(park(path, rides.slice(0, 4)), 'Snack Break')).toBe(false);
 		expect(met(park(path, [...rides.slice(0, 3), ['Snack Stand', 4, 5]]), 'Snack Break')).toBe(false);
@@ -99,7 +99,7 @@ describe('visions about the layout', () => {
 		const many = (n: number, ride: string, size: number) => ({ ...park(path, []), rides: Array.from({ length: n }, (_, i) => ({ uid: String(i), ride, cells: Array(size).fill([0, 0]), built: true, open: true, rating: 0, income: 0 })) });
 		expect([met(many(6, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Go-Karts', 4), 'Small Wonders')]).toEqual([false, true, false]);
 		expect(met({ ...many(7, 'Arcade', 4), extraSeat: '0' }, 'Small Wonders')).toBe(true);
-		expect([met(many(4, 'Arcade', 11), 'Not an Inch to Spare'), met(many(5, 'Snack Stand', 9), 'Not an Inch to Spare')]).toEqual([false, true]);
+		expect([met(many(4, 'Arcade', 11), 'Not an Inch to Spare'), met(many(5, 'Snack Stand', 14), 'Not an Inch to Spare')]).toEqual([false, true]);
 	});
 	it('has 12 different cards that pay 6, 8 or 10', () => {
 		expect(new Set(VISIONS.map((v) => v.name)).size).toBe(12);

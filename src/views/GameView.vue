@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, NEW_RIDES, OLD_RIDE, RIDES, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { CONFIG, isRide, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
@@ -147,6 +147,7 @@ const cancel = () => (mode.value = null);
 
 /** What the next preview day would pay with today's park and line. */
 const preview = computed(() => previewDay(me.value).total);
+const hasScenery = (name: string) => me.value.rides.some((r) => r.ride === name);
 const myVision = computed(() => VISIONS.find((v) => v.name === me.value.vision));
 const carried = computed(() => me.value.rides.find((o) => o.uid === me.value.carry?.uid));
 watch(() => me.value?.carry?.uid, () => (overtime.value = 0));
@@ -389,7 +390,7 @@ onUnmounted(() => {
 						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
 						<p class="w-full text-sm" :class="pending && verdict !== true && (shape || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
-							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares.` : mode.kind === 'demolish' ? `Click one stall or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
+							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares.` : mode.kind === 'demolish' ? `Click one stall, piece of scenery or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
 						</p>
 						<ul v-if="warnings.length" class="w-full text-sm text-amber-300" role="status">
 							<li v-for="w in warnings" :key="w">⚠ {{ w }}</li>
@@ -436,8 +437,8 @@ onUnmounted(() => {
 							<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'unlockRow', []) !== true" @click="move('unlockRow')">
 								<strong class="block">Clear a row</strong><span class="text-xs text-slate-400">{{ lockedRows(me) ? `${CONFIG.unlockRowWeeks} wk, $${CONFIG.unlockRowCost}, ${lockedRows(me)} left` : 'All cleared' }}</span>
 							</button>
-							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="used('demolish') || !me.paths.length && !me.rides.some((r) => RIDES[r.ride].type === 'Stall')" @click="start({ kind: 'demolish' })">
-								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk<span class="max-lg:hidden">, 1 stall, 1 path piece or {{ CONFIG.demolishLoose }} loose squares</span></span>
+							<button type="button" class="btn-quiet col-span-2 text-left" :class="mode?.kind === 'demolish' && 'ring-2 ring-amber-300'" :disabled="used('demolish') || !me.paths.length && !me.rides.some((r) => !isRide(RIDES[r.ride].type))" @click="start({ kind: 'demolish' })">
+								<strong class="block">Demolish</strong><span class="text-xs text-slate-400">{{ CONFIG.demolishWeeks }} wk<span class="max-lg:hidden">, 1 stall or scenery, 1 path piece or {{ CONFIG.demolishLoose }} loose squares</span></span>
 							</button>
 							<div v-if="wornRide(me)" class="col-span-3 rounded-lg border border-sky-700 px-3 py-2 text-sm">
 								<strong class="block">{{ OLD_RIDE.worn }}</strong>
@@ -490,6 +491,21 @@ onUnmounted(() => {
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r.name" :cell="6" /></span>
 								<RideStats :ride="r.name" class="flex-1" />
 								<span class="text-right"><strong class="block text-emerald-300">${{ r.cost }}</strong><span class="text-xs text-slate-400">{{ RIDES[r.name].type === 'Stall' ? 'No limit' : G.supply[r.name] ? `${G.supply[r.name]} left` : 'Sold out' }}</span></span>
+							</button>
+						<h2 class="mt-3 text-sm font-semibold text-slate-300">Your scenery</h2>
+						<p class="mb-1 text-xs text-slate-400">Never needs a path. 1 of each for your park</p>
+							<button
+								v-for="s in SCENERY"
+								:key="s.name"
+								type="button"
+								class="ride-row"
+								:class="mode?.kind === 'ride' && mode.ride === s.name && 'ring-2 ring-amber-300'"
+								:disabled="!myTurn || used('build') || hasScenery(s.name) || s.cost > (me.cash ?? 0)"
+								@click="start({ kind: 'ride', ride: s.name, held: false })"
+							>
+								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="s.name" :cell="6" /></span>
+								<RideStats :ride="s.name" class="flex-1" />
+								<span class="text-right"><strong class="block text-emerald-300">${{ s.cost }}</strong><span v-if="hasScenery(s.name)" class="text-xs text-slate-400">Built</span></span>
 							</button>
 					</section>
 

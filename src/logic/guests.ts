@@ -1,5 +1,5 @@
 /** Seating guests: preview days, the morning of the Grand Opening, and visions. */
-import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, ratingOf, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
+import { CONFIG, isRide, GUEST_TYPES, HEADLINER, RIDES, ratingOf, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
 import { layoutMeets, visionOf } from './visions';
 import type { PlacedRide, PlayerState, PreviewResult } from './types';
 
@@ -55,7 +55,7 @@ export function previewDay(p: PlayerState): PreviewResult {
 	const seating = bestFill(p, pays);
 	const rides = p.rides
 		.filter((r) => r.open)
-		.map((r) => ({ ride: r.ride, guests: seating[r.uid] ?? [], paid: RIDES[r.ride].type === 'Stall' ? r.income : pays(r, tally(seating[r.uid] ?? [])) }))
+		.map((r) => ({ ride: r.ride, guests: seating[r.uid] ?? [], paid: isRide(RIDES[r.ride].type) ? pays(r, tally(seating[r.uid] ?? [])) : r.income }))
 		.filter((r) => r.paid);
 	return { total: rides.reduce((n, r) => n + r.paid, 0), rides };
 }

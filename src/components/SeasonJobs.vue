@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { CONFIG, RIDES, SEASON_JOB, SEASON_JOBS, type GuestType, type SeasonJobId } from '../data/gameConfig';
+import { isRide, CONFIG, RIDES, SEASON_JOB, SEASON_JOBS, type GuestType, type SeasonJobId } from '../data/gameConfig';
 import { checkMove, jobCash } from '../logic/game';
 import { listGuests } from '../logic/guests';
 import type { ParkState } from '../logic/types';
@@ -31,7 +31,7 @@ const can = (id: SeasonJobId, choice?: unknown) => checkMove(props.G, props.me, 
 const rides = (id: SeasonJobId) => p.value.rides.filter((r) => can(id, r.uid) === true);
 /** Why the job can't be done at all, whatever is chosen. */
 function blocked(id: SeasonJobId): string | null {
-	const ride = p.value.rides.find((r) => r.open && RIDES[r.ride].type !== 'Stall')?.uid;
+	const ride = p.value.rides.find((r) => r.open && isRide(RIDES[r.ride].type))?.uid;
 	const sample = id === 'radio' ? props.G.town[0] : id === 'balloons' ? { give: line.value.slice(0, 1), take: props.G.town.slice(0, 1) } : (rides(id)[0]?.uid ?? ride);
 	const ok = can(id, sample);
 	if (ok === true) return null;

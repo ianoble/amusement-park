@@ -10,7 +10,7 @@ describe('ride labels', () => {
 			for (const rotation of [0, 1, 2, 3])
 				for (const closed of [false, true]) {
 					const cells = placedCells(def.name, { row: 0, col: 0, rotation, flipped: false });
-					const stats: Stat[] = def.type === 'Stall' ? [{ kind: 'cash', n: 8 }] : [{ kind: 'cash', n: def.income }, { kind: 'rating', n: def.rating + 2 }, { kind: 'seats', n: def.seats + 1 }];
+					const stats: Stat[] = def.type === 'Stall' ? [{ kind: 'cash', n: 8 }] : def.type === 'Scenery' ? [{ kind: 'rating', n: 2 }] : [{ kind: 'cash', n: def.income }, { kind: 'rating', n: def.rating + 2 }, { kind: 'seats', n: def.seats + 1 }];
 					const tag = rideTag(def.name, cells, stats, closed);
 					const inside = (x: number, y: number) => cells.some(([r, c]) => x >= c && x <= c + 1 && y >= r && y <= r + 1);
 					const where = `${def.name} ${rotation} ${closed}`;

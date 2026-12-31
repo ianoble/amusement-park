@@ -1,5 +1,5 @@
 /** Park geometry: shapes, placement, gate connection, and what each ride is worth. */
-import { CONFIG, LANDMARK_RATING, MAPS, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
+import { CONFIG, isRide, LANDMARK_RATING, MAPS, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, STALL_CASH, type Circle, type MapId, type RideDef, type RideType } from '../data/gameConfig';
 import type { Cell, PlacedRide, Placement, PlayerState } from './types';
 
 export const cellKey = (r: number, c: number) => `${r},${c}`;
@@ -61,11 +61,11 @@ export function occupied(park: Park): Set<string> {
 	return new Set([...landmarkAt(park).keys(), ...[...park.paths, ...park.rides.flatMap((r) => r.cells)].map(([r, c]) => cellKey(r, c))]);
 }
 
-/** Your rides that a ride on these squares would have to replace. New rides can replace one only in winter, and stalls never can. */
+/** Your rides that a ride on these squares would have to replace. New rides can replace one only in winter, and stalls and scenery never can. */
 export function overlappedRides(park: Pick<PlayerState, 'rides' | 'renovating'>, ride: string, cells: Cell[]): PlacedRide[] {
-	if (!RIDES[ride].used && (!park.renovating || RIDES[ride].type === 'Stall')) return [];
+	if (!RIDES[ride].used && (!park.renovating || !isRide(RIDES[ride].type))) return [];
 	const keys = new Set(cells.map((c) => cellKey(...c)));
-	return park.rides.filter((r) => RIDES[r.ride].type !== 'Stall' && r.cells.some((c) => keys.has(cellKey(...c))));
+	return park.rides.filter((r) => isRide(RIDES[r.ride].type) && r.cells.some((c) => keys.has(cellKey(...c))));
 }
 
 /** true, or why this ride can't go on these squares. A used ride, or in winter any ride, may replace one ride it overlaps. */
@@ -181,17 +181,18 @@ export function refreshPark(p: PlayerState): void {
 		// Quirks look at any finished neighbour, open or not, and apply once.
 		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
 		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
-		const high = highGround && def.type !== 'Stall' && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
+		const high = highGround && isRide(def.type) && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
 		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
 		const middle = def.middle && middleFilled(r.cells, (k) => owner.has(k) || landmarkAt(p).get(k) === 'Tree') ? def.middle : 0;
 		const paint = (p.painted ?? []).includes(r.uid) ? SEASON_JOB.paint : 0;
-		const times = r.debut ? CONFIG.winterRating : 1;
+		const times = r.debut && isRide(def.type) ? CONFIG.winterRating : 1;
 		r.rating = r.open ? times * (def.rating + paint + trees + middle + landmarks + high + (beside ? def.beside!.rating : 0) + (def.backRow && r.cells.some(([row]) => row === 0) ? def.backRow : 0)) : 0;
 	}
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
 		const edge = edges.get(r.uid)!;
-		if (def.type === 'Stall') r.income = r.open ? STALL_CASH * p.rides.filter((o) => o.open && RIDES[o.ride].type !== 'Stall' && o.cells.some((c) => edge.has(cellKey(...c)))).length : 0;
+		if (def.type === 'Stall') r.income = r.open ? STALL_CASH * p.rides.filter((o) => o.open && isRide(RIDES[o.ride].type) && o.cells.some((c) => edge.has(cellKey(...c)))).length : 0;
+		else if (def.type === 'Scenery') r.income = r.open ? def.income : 0;
 		else r.income = r.open ? def.income + marks.reduce((n, l) => n + (l.previewCash && besideLandmark(edge, l.cells) ? l.previewCash : 0), 0) : 0;
 	}
 	if (street && !p.linked && gatesJoined(p)) {
@@ -218,13 +219,13 @@ export function openRides(p: PlayerState, type: RideType): number {
 	return p.rides.filter((r) => r.open && RIDES[r.ride].type === type).reduce((n, r) => n + (RIDES[r.ride].showCount ?? 1), 0);
 }
 
-/** true, or why these squares can't be demolished: one whole stall, one whole path piece, or a few loose squares. */
+/** true, or why these squares can't be demolished: one whole stall or piece of scenery, one whole path piece, or a few loose squares. */
 export function checkDemolish(park: Park, cells: Cell[]): true | string {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	const ride = park.rides.find((r) => r.cells.some((c) => keys.has(cellKey(...c))));
 	if (ride) {
-		if (RIDES[ride.ride].type !== 'Stall') return "Rides can't be demolished, only stalls and paths";
-		return ride.cells.length === keys.size && ride.cells.every((c) => keys.has(cellKey(...c))) ? true : 'Demolish one stall, or paths, at a time';
+		if (isRide(RIDES[ride.ride].type)) return "Rides can't be demolished, only stalls, scenery and paths";
+		return ride.cells.length === keys.size && ride.cells.every((c) => keys.has(cellKey(...c))) ? true : 'Demolish one stall or piece of scenery, or paths, at a time';
 	}
 	const paths = new Set(park.paths.map((c) => cellKey(...c)));
 	if (![...keys].every((k) => paths.has(k))) return 'There is nothing to demolish there';
@@ -233,7 +234,7 @@ export function checkDemolish(park: Park, cells: Cell[]): true | string {
 	return keys.size <= CONFIG.demolishLoose ? true : `At most ${CONFIG.demolishLoose} loose squares`;
 }
 
-/** Take away the stall or paths on these squares. */
+/** Take away the stall, scenery or paths on these squares. */
 export function demolish(p: PlayerState, cells: Cell[]): void {
 	const keys = new Set(cells.map((c) => cellKey(...c)));
 	p.paths = p.paths.filter((c) => !keys.has(cellKey(...c)));

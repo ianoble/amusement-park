@@ -1,7 +1,7 @@
 import type { RideType } from '../data/gameConfig';
 import type { PlayerColor } from '../logic/types';
 
-export const TYPE_HEX: Record<RideType, string> = { Family: '#fb7c1e', Thrill: '#dc2f3c', Water: '#38bdf8', Charm: '#ffe23a', Stall: '#cbd5e1' };
+export const TYPE_HEX: Record<RideType, string> = { Family: '#fb7c1e', Thrill: '#dc2f3c', Water: '#38bdf8', Charm: '#ffe23a', Stall: '#cbd5e1', Scenery: '#a7d7a0' };
 
 export type Animal = 'bear' | 'rabbit' | 'hedgehog' | 'goose' | 'flamingo' | 'octopus' | 'beaver' | 'raccoon';
 export interface Park {

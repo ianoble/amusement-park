@@ -3,16 +3,18 @@
  * only ever need this file.
  */
 /** Stalls earn from the rides beside them. They have no seats and don't count for shows or 'beside' quirks. */
-export type RideType = 'Family' | 'Thrill' | 'Water' | 'Charm' | 'Stall';
+export type RideType = 'Family' | 'Thrill' | 'Water' | 'Charm' | 'Stall' | 'Scenery';
 
-export type GuestType = Exclude<RideType, 'Stall'>;
+export type GuestType = Exclude<RideType, 'Stall' | 'Scenery'>;
+/** Stalls and scenery are built like rides, but aren't rides. */
+export const isRide = (type: RideType): type is GuestType => type !== 'Stall' && type !== 'Scenery';
 export const GUEST_TYPES: GuestType[] = ['Family', 'Thrill', 'Water', 'Charm'];
 /** Guests of each color. */
 export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 19,
+	rules: 20,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -388,7 +390,7 @@ export interface Vision {
 	busyStalls?: { stalls: number; rides: number };
 	/** Open rides printed with exactly 1 seat. */
 	oneSeaters?: number;
-	/** Squares under open rides and stalls. */
+	/** Squares under open rides, stalls and scenery. */
 	covered?: number;
 }
 
@@ -405,7 +407,7 @@ export const VISIONS: Vision[] = [
 	{ name: 'Full House', difficulty: 2, text: 'In the morning, fill every seat on your open rides. You need at least 9 seats', fullSeats: 9 },
 	{ name: 'Small Wonders', difficulty: 2, text: '7 open rides with exactly 1 seat printed on them', oneSeaters: 7 },
 	{ name: 'Storybook Park', difficulty: 2, text: '4 Charm guests on Charm rides', matching: { type: 'Charm', needed: 4 } },
-	{ name: 'Not an Inch to Spare', difficulty: 2, text: 'Your open rides and stalls cover at least 45 squares', covered: 45 },
+	{ name: 'Not an Inch to Spare', difficulty: 2, text: 'Your open rides, stalls and scenery cover at least 50 squares', covered: 50 },
 	{ name: 'Making Waves', difficulty: 3, text: '4 Water guests on Water rides', matching: { type: 'Water', needed: 4 } },
 	{ name: 'Thrill Capital', difficulty: 3, text: '5 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 5 } },
 	{ name: 'Family Favorite', difficulty: 3, text: '6 Family guests on Family rides', matching: { type: 'Family', needed: 6 } },
@@ -427,8 +429,8 @@ export const SHOWS: Show[] = [
 export interface NewRide {
 	name: string;
 	type: RideType;
-	/** [rows, cols] before rotation. */
-	size: [number, number];
+	/** X is a filled square, . is empty. */
+	shape: string[];
 	weeks: number;
 	cost: number;
 	income: number;
@@ -468,16 +470,17 @@ export interface UsedRide {
 }
 
 export const NEW_RIDES: NewRide[] = [
-	{ name: 'Arcade', type: 'Family', size: [2, 2], weeks: 1, cost: 4, income: 2, rating: 0, seats: 1, copies: 3 },
-	{ name: 'Teacups', type: 'Family', size: [2, 2], weeks: 2, cost: 4, income: 2, rating: 1, seats: 1, copies: 3 },
-	{ name: 'Gardens', type: 'Charm', size: [2, 3], weeks: 2, cost: 3, income: 0, rating: 4, seats: 1, copies: 2 },
-	{ name: 'Go-Karts', type: 'Family', size: [3, 3], weeks: 3, cost: 5, income: 4, rating: 0, seats: 2, copies: 2 },
-	{ name: 'Ferris Wheel', type: 'Charm', size: [2, 3], weeks: 3, cost: 5, income: 2, rating: 3, seats: 1, copies: 2 },
-	{ name: 'Kiddie Coaster', type: 'Family', size: [2, 4], weeks: 3, cost: 6, income: 3, rating: 2, seats: 2, copies: 3 },
-	{ name: 'Drop Tower', type: 'Thrill', size: [2, 2], weeks: 3, cost: 7, income: 3, rating: 2, seats: 1, copies: 3 },
-	{ name: 'Lazy River', type: 'Water', size: [3, 4], weeks: 4, cost: 6, income: 3, rating: 2, seats: 2, copies: 2 },
-	{ name: 'Log Flume', type: 'Water', size: [2, 5], weeks: 4, cost: 7, income: 3, rating: 3, seats: 2, copies: 2 },
-	{ name: 'Steel Coaster', type: 'Thrill', size: [4, 5], weeks: 6, cost: 10, income: 5, rating: 4, seats: 3, copies: 2 },
+	{ name: 'Arcade', type: 'Family', shape: ['XX', 'XX'], weeks: 1, cost: 4, income: 2, rating: 0, seats: 1, copies: 3 },
+	{ name: 'Teacups', type: 'Family', shape: ['.X.', 'XXX'], weeks: 2, cost: 4, income: 2, rating: 1, seats: 1, copies: 3 },
+	{ name: 'Gardens', type: 'Charm', shape: ['XXX', 'XXX'], weeks: 2, cost: 3, income: 0, rating: 4, seats: 1, copies: 2 },
+	{ name: 'Go-Karts', type: 'Family', shape: ['XXX', 'XXX', 'XXX'], weeks: 3, cost: 5, income: 4, rating: 0, seats: 2, copies: 2 },
+	{ name: 'Ferris Wheel', type: 'Charm', shape: ['XXXX'], weeks: 3, cost: 5, income: 2, rating: 3, seats: 1, copies: 2 },
+	{ name: 'Kiddie Coaster', type: 'Family', shape: ['XXXX.', '.XXXX'], weeks: 3, cost: 6, income: 3, rating: 2, seats: 2, copies: 3 },
+	{ name: 'Zip Line', type: 'Thrill', shape: ['XXXXX'], weeks: 3, cost: 6, income: 2, rating: 3, seats: 1, copies: 2 },
+	{ name: 'Drop Tower', type: 'Thrill', shape: ['XX', 'XX'], weeks: 3, cost: 7, income: 3, rating: 2, seats: 1, copies: 3 },
+	{ name: 'Lazy River', type: 'Water', shape: ['XXXX', 'X..X', 'X..X'], weeks: 4, cost: 6, income: 3, rating: 2, seats: 2, copies: 2 },
+	{ name: 'Log Flume', type: 'Water', shape: ['XXXXXX', 'X.....'], weeks: 4, cost: 7, income: 3, rating: 3, seats: 2, copies: 2 },
+	{ name: 'Steel Coaster', type: 'Thrill', shape: ['XXXXX', 'XXXXX', 'XXX..', 'XXX..'], weeks: 6, cost: 10, income: 5, rating: 4, seats: 3, copies: 2 },
 ];
 
 export const USED_RIDES: UsedRide[] = [
@@ -499,7 +502,7 @@ export const USED_RIDES: UsedRide[] = [
 	{ name: 'Treehouse', type: 'Charm', shape: ['XX', 'X.'], weeks: 1, minBid: 2, income: 0, rating: 4, seats: 1, quirk: '+1 rating beside a tree', besideTree: 1 },
 	{ name: 'Sky Buckets', type: 'Charm', shape: ['X..', 'XXX', '..X'], weeks: 1, minBid: 3, income: 1, rating: 3, seats: 1, quirk: 'Counts as path', countsAsPath: true },
 	{ name: 'Puppet Theater', type: 'Charm', shape: ['XXX', '.X.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 2, seats: 2 },
-	{ name: 'Miniature Railway', type: 'Family', shape: ['XXX', 'X.X', 'XXX'], weeks: 2, minBid: 3, income: 3, rating: 1, seats: 2, quirk: '+2 rating with a tree, stall or ride in the middle', middle: 2 },
+	{ name: 'Miniature Railway', type: 'Family', shape: ['XXX', 'X.X', 'XXX'], weeks: 2, minBid: 3, income: 3, rating: 1, seats: 2, quirk: '+2 rating with anything but path in the middle', middle: 2 },
 	{ name: 'Fun House', type: 'Family', shape: ['.XX', 'XX.', '.X.'], weeks: 2, minBid: 3, income: 2, rating: 1, seats: 2, quirk: 'In the morning, every guest here scores 2 rating', anyGuest: true },
 	{ name: 'Ghost Train', type: 'Thrill', shape: ['XXX.', '..XX'], weeks: 1, minBid: 3, income: 1, rating: 1, seats: 2, quirk: '+1 rating beside another used ride', beside: { used: true, rating: 1 } },
 	{ name: 'Raging Rapids', type: 'Water', shape: ['XXXX..', '...XXX'], weeks: 2, minBid: 4, income: 3, rating: 2, seats: 2 },
@@ -510,18 +513,25 @@ export const USED_RIDES: UsedRide[] = [
 /** Pay $1 for each open ride beside them, and never sell out. */
 export const STALL_CASH = 1;
 export const STALLS: Omit<NewRide, 'type' | 'copies'>[] = [
-	{ name: 'Snack Stand', size: [1, 1], weeks: 1, cost: 2, income: 0, rating: 0, seats: 0 },
-	{ name: 'Gift Shop', size: [1, 2], weeks: 1, cost: 3, income: 0, rating: 0, seats: 0 },
+	{ name: 'Snack Stand', shape: ['X'], weeks: 1, cost: 2, income: 0, rating: 0, seats: 0 },
+	{ name: 'Gift Shop', shape: ['XX'], weeks: 1, cost: 3, income: 0, rating: 0, seats: 0 },
+];
+
+/** Scenery never needs a path. Every park has its own set, one of each piece. */
+export const SCENERY: Omit<NewRide, 'type' | 'copies' | 'seats'>[] = [
+	{ name: 'Statue', shape: ['X'], weeks: 1, cost: 1, income: 0, rating: 1 },
+	{ name: 'Picnic Tables', shape: ['XX'], weeks: 1, cost: 1, income: 0, rating: 1 },
+	{ name: 'Flower Bed', shape: ['XXX'], weeks: 1, cost: 2, income: 0, rating: 2 },
+	{ name: 'Topiary', shape: ['XX', 'X.'], weeks: 1, cost: 2, income: 0, rating: 2 },
+	{ name: 'Hedge', shape: ['XX.', '.XX'], weeks: 1, cost: 2, income: 0, rating: 2 },
+	{ name: 'Parking Lot', shape: ['XX', 'XX'], weeks: 1, cost: 2, income: 2, rating: 0 },
 ];
 
 export type RideDef = Omit<UsedRide, 'minBid'> & { used: boolean; cost: number; minBid: number };
 
 /** New and used rides in one shape, by name. */
 export const RIDES: Record<string, RideDef> = Object.fromEntries([
-	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const }))].map((r) => [
-		r.name,
-		{ name: r.name, type: r.type, shape: Array(r.size[0]).fill('X'.repeat(r.size[1])), weeks: r.weeks, cost: r.cost, minBid: 0, income: r.income, rating: r.rating, seats: r.seats, used: false },
-	]),
+	...[...NEW_RIDES, ...STALLS.map((s) => ({ ...s, type: 'Stall' as const })), ...SCENERY.map((s) => ({ ...s, type: 'Scenery' as const, seats: 0, noPath: true }))].map((r) => [r.name, { ...r, minBid: 0, used: false }]),
 	...USED_RIDES.map((r) => [r.name, { ...r, cost: 0, used: true }]),
 	...[
 		{ name: OLD_RIDE.worn, rating: 0, seats: 1, used: false },

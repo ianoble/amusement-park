@@ -3,9 +3,9 @@ import { Client } from 'boardgame.io/client';
 import { Local } from 'boardgame.io/multiplayer';
 import { prepareGame } from '@engine/prepare';
 import { actors, checkMove, gameDef, ranking, stripSecrets, winners } from './game';
-import { countGuests, noGuests } from './guests';
+import { countGuests, noGuests, previewDay } from './guests';
 import { placedCells, refreshPark } from './park';
-import { newGame } from './testUtils';
+import { newGame, park } from './testUtils';
 import { HIDDEN, type ParkState } from './types';
 
 const at = (row: number, col: number, rotation = 0) => ({ row, col, rotation, flipped: false });
@@ -195,9 +195,9 @@ describe('actions', () => {
 		const before = countGuests(g.p(a).line);
 		g.must(a, 'build', 'Snack Stand', at(0, 8));
 		expect(countGuests(g.p(a).line)).toBe(before + 2);
-		// Go-Karts over the skip circle take 2 weeks instead of 3.
+		// A Kiddie Coaster over the skip circle takes 2 weeks instead of 3.
 		const week = g.p(a).week;
-		g.must(a, 'build', 'Kiddie Coaster', at(4, 6));
+		g.must(a, 'build', 'Kiddie Coaster', at(4, 5));
 		expect(g.p(a).week).toBe(week + 2);
 	});
 	it('advertising adds a chosen and a blind guest, and extra guests go back', () => {
@@ -504,17 +504,17 @@ function winterGame(players = 2) {
 	g.tweak((G) => {
 		G.shows = ['Fireworks', 'Splash Party', 'Stunt Show'];
 		for (const p of Object.values(G.players)) {
-			p.paths = [9, 8, 7, 6, 5, 4].map((r) => [r, 4]);
-			p.rides = [mk('a', 'Gardens', 8, 5), mk('b', 'Ferris Wheel', 6, 2, 1), mk('c', 'Log Flume', 4, 5)];
+			p.paths = [9, 8, 7, 6].map((r) => [r, 4]);
+			p.rides = [mk('a', 'Gardens', 8, 5), mk('b', 'Ferris Wheel', 5, 3, 1), mk('c', 'Log Flume', 4, 4, 2)];
 			p.cash = 20;
 			p.line = noGuests();
 			p.vision = 'Family Favorite';
 		}
 	});
-	// Laying a path refreshes the park and reaches the Log Flume.
+	// Laying a path refreshes the park.
 	for (let i = 0; i < players; i++) {
 		const s = g.cur();
-		g.must(s, 'layPaths', [[5, 3]]);
+		g.must(s, 'layPaths', [[4, 3]]);
 		if (g.G().acted) g.must(s, 'pass');
 	}
 	return g;
@@ -623,6 +623,31 @@ describe('Big Debut', () => {
 		const s = spring.cur();
 		spring.tweak((G) => (G.players[s].rides = [mk('x', 'Arcade', 8, 5)]));
 		expect(checkMove(spring.G(), s, 'build', ['Teacups', at(8, 5)])).not.toBe(true);
+	});
+});
+
+describe('scenery', () => {
+	it('goes where no path reaches, one of each, and can be demolished', () => {
+		const g = newGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[g.other(a)].week = 12));
+		g.must(a, 'build', 'Topiary', at(3, 4));
+		expect([g.p(a).rating, g.p(a).cash, g.p(a).week]).toEqual([2, 10, 1]);
+		expect(checkMove(g.G(), a, 'build', ['Topiary', at(7, 4)])).toMatch(/already/);
+		g.must(a, 'demolish', [[3, 4], [3, 5], [4, 4]]);
+		expect(g.p(a).rating).toBe(0);
+		expect(checkMove(g.G(), a, 'build', ['Topiary', at(7, 4)])).toBe(true);
+		// Back rows stay locked, and it can't replace a ride.
+		expect(checkMove(g.G(), a, 'build', ['Statue', at(0, 0)])).toMatch(/locked/);
+	});
+	it('is not doubled in winter and does not count as a ride, and a Parking Lot pays on preview days', () => {
+		const g = winterGame();
+		const a = g.cur();
+		const before = g.p(a).rating;
+		g.must(a, 'build', 'Flower Bed', at(7, 0));
+		expect(g.p(a).rating).toBe(before + 2);
+		const lot = park([[9, 4]], [['Arcade', 8, 5], ['Parking Lot', 3, 4], ['Snack Stand', 8, 4]]);
+		expect([lot.rides.map((r) => r.open), previewDay(lot).total]).toEqual([[true, true, true], 2 + 1]);
 	});
 });
 

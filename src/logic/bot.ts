@@ -1,5 +1,5 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
+import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
@@ -110,7 +110,7 @@ function rideValue(G: ParkState, ride: string): number {
 /** What a ride is worth to this bot, on top of rideValue: its taste, its goals and some variety. */
 function appeal(G: ParkState, p: PlayerState, ride: string, style: BotStyle): number {
 	const def = RIDES[ride];
-	if (def.type === 'Stall') return 0;
+	if (!isRide(def.type)) return 0;
 	const has = (type: string) => p.rides.filter((r) => RIDES[r.ride].type === type).length;
 	const show = SHOWS.some((s) => G.shows.includes(s.name) && s.type === def.type && has(s.type) < s.needed);
 	const vision = visionOf(p);
@@ -256,7 +256,7 @@ function wayOut(p: PlayerState, rides: string[], plans: PathPlan[], weeksLeft: n
 function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Placement; gain: number; lost: number } | null {
 	let best: { placement: Placement; gain: number; lost: number } | null = null;
 	for (const old of p.rides) {
-		if (RIDES[old.ride].type === 'Stall' || RIDES[old.ride].countsAsPath) continue;
+		if (!isRide(RIDES[old.ride].type) || RIDES[old.ride].countsAsPath) continue;
 		const without = { ...p, rides: p.rides.filter((r) => r !== old) };
 		const spot = bestSpot(without, ride, false, new Set(old.cells.map((c) => cellKey(...c))));
 		if (!spot || checkRide(p, ride, placedCells(ride, spot.placement)) !== true) continue;
@@ -284,6 +284,36 @@ function visionStalls(p: PlayerState): { m: BotMove; gain: number; weeks: number
 
 /** The vision needs a ride against the back edge, and rows are still in the way. */
 const needsBackRow = (p: PlayerState) => !!visionOf(p)?.edges && lockedRows(p) > 0 && edgesReached(p.rides) < 4;
+
+/** Least that scenery has to be worth for each week, before winter and in it. */
+const SCENERY_WORTH = [0.25, 0.2];
+
+/** Scenery it could build, best first, each on the ground that is least use for anything else. */
+function sceneryPlans(G: ParkState, p: PlayerState): { m: BotMove; score: number }[] {
+	const winter = isWinter(G);
+	const previewDays = CONFIG.weeks / CONFIG.quarterLength - G.quarter;
+	const reach = pathsNeeded(p);
+	const taken = occupied(p);
+	const out: { m: BotMove; score: number }[] = [];
+	for (const s of SCENERY) {
+		let best: { placement: Placement; cells: Cell[]; worth: number } | null = null;
+		for (const { placement, cells } of openSpots(p, s.name)) {
+			// Ground a path could still reach is better kept for rides.
+			const useful = cells.filter((c) => (reach.get(cellKey(...c)) ?? Infinity) <= ROOM_REACH).length;
+			const circles = newCircles(p, cells).reduce((n, c) => n + (c.rating ?? 0) / 2 + (c.cash ?? 0) * DOLLAR + (c.guests ?? 0) * 0.6, 0);
+			const snug = cells.flatMap(neighbours).filter(([r, c]) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c))).length;
+			const worth = circles - useful * (winter ? 0.05 : ROOM) + snug * 0.02;
+			if (!best || worth > best.worth) best = { placement, cells, worth };
+		}
+		if (!best) continue;
+		const m = { move: 'build', args: [s.name, best.placement] };
+		if (s.weeks > CONFIG.weeks - p.week || checkMove(G, p.id, m.move, m.args) !== true) continue;
+		const vision = visionPoints(previewPark(p, { ride: s.name, cells: best.cells })) - visionPoints(p);
+		const score = (s.rating / 2 + s.income * previewDays * DOLLAR - s.cost * (winter ? WINTER_DOLLAR : DOLLAR) + best.worth + vision) / s.weeks;
+		if (score >= SCENERY_WORTH[winter ? 1 : 0]) out.push({ m, score });
+	}
+	return out.sort((a, b) => b.score - a.score);
+}
 
 interface PathPlan extends BotMove {
 	cells: Cell[];
@@ -395,7 +425,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		const checked = options.slice(0, OPTIONS_CHECKED).map(({ m, score }) => {
 			const ride = String(m.args[0]);
 			// A swap has to stay on the ride it replaces, and a stall takes too little room to matter.
-			if (RIDES[ride].type === 'Stall' || overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
+			if (!isRide(RIDES[ride].type) || overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
 			const roomy = roomySpot(me, ride);
 			return roomy ? { m: { move: m.move, args: [ride, roomy.placement] }, score: score - (roomy.lost * ROOM) / RIDES[ride].weeks ** style.hurry } : { m, score };
 		});
@@ -403,6 +433,8 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 	}
 	// Something affordable or waiting has nowhere to go: extend the path.
 	const wants = [...me.held, ...NEW_RIDES.filter((r) => G.supply[r.name] > 0 && r.cost <= (me.cash ?? 0)).map((r) => r.name)].filter((r) => RIDES[r].weeks < weeksLeft);
+	const scenery = G.quarter > 1 ? sceneryPlans(G, me)[0] : undefined;
+	if (scenery && scenery.score > (job?.score ?? 0)) return scenery.m;
 	if (wants.length) {
 		const all = pathPlans(G, me, rand);
 		const plans = all.slice(0, PLANS_TRIED);
@@ -441,7 +473,7 @@ export function bestJob(G: ParkState, me: PlayerState): { m: BotMove; score: num
 	for (const id of G.seasonJobs) {
 		let choice: unknown;
 		let worth = jobCash(me, id) * DOLLAR - pay;
-		const open = me.rides.filter((r) => r.open && RIDES[r.ride].type !== 'Stall');
+		const open = me.rides.filter((r) => r.open && isRide(RIDES[r.ride].type));
 		if (id === 'late') {
 			const r = [...open].sort((a, b) => b.income - a.income)[0];
 			choice = r?.uid;
@@ -495,6 +527,7 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 	}
 	if (second !== 'build') for (const s of visionStalls(me)) add(s.m, s.gain, s.weeks);
 	if (needsBackRow(me)) add({ move: 'unlockRow', args: [] }, 1.2, 1);
+	if (second !== 'build') found.push(...sceneryPlans(G, me));
 	if (second !== 'headliner') {
 		const line = countGuests(me.line);
 		const seats = openSeats(me);

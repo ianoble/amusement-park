@@ -1,15 +1,15 @@
 /** How a park's layout measures up to a vision. Visions about seated guests are checked in guests.ts. */
-import { CONFIG, GUEST_TYPES, RIDES, VISIONS, type Vision } from '../data/gameConfig';
+import { CONFIG, isRide, GUEST_TYPES, RIDES, VISIONS, type Vision } from '../data/gameConfig';
 import { cellKey, neighbours } from './park';
 import type { PlacedRide, PlayerState } from './types';
 
 export const visionOf = (p: Pick<PlayerState, 'vision'>) => VISIONS.find((v) => v.name === p.vision);
 
-const isStall = (r: PlacedRide) => RIDES[r.ride].type === 'Stall';
+const real = (r: PlacedRide) => isRide(RIDES[r.ride].type);
 
-/** The rides, stalls not included, that share an edge with each of these. */
+/** The rides, not stalls or scenery, that share an edge with each of these. */
 function touching(rides: PlacedRide[]): Map<PlacedRide, Set<PlacedRide>> {
-	const owner = new Map(rides.filter((r) => !isStall(r)).flatMap((r) => r.cells.map((c) => [cellKey(...c), r] as const)));
+	const owner = new Map(rides.filter(real).flatMap((r) => r.cells.map((c) => [cellKey(...c), r] as const)));
 	return new Map(rides.map((r) => [r, new Set(r.cells.flatMap(neighbours).flatMap((c) => owner.get(cellKey(...c)) ?? []).filter((o) => o !== r))]));
 }
 
@@ -19,7 +19,7 @@ export function biggestGroup(rides: PlacedRide[]): number {
 	const seen = new Set<PlacedRide>();
 	let best = 0;
 	for (const first of rides) {
-		if (isStall(first) || seen.has(first)) continue;
+		if (!real(first) || seen.has(first)) continue;
 		const group = [first];
 		seen.add(first);
 		for (const r of group)
@@ -35,16 +35,16 @@ export function biggestGroup(rides: PlacedRide[]): number {
 
 /** How many of the park's four outside edges rides reach. */
 export function edgesReached(rides: PlacedRide[]): number {
-	const cells = rides.filter((r) => !isStall(r)).flatMap((r) => r.cells);
+	const cells = rides.filter(real).flatMap((r) => r.cells);
 	return [cells.some(([r]) => r === 0), cells.some(([r]) => r === CONFIG.gridRows - 1), cells.some(([, c]) => c === 0), cells.some(([, c]) => c === CONFIG.gridCols - 1)].filter(Boolean).length;
 }
 
 /** For each stall, how many rides it touches. */
-const stallNeighbours = (rides: PlacedRide[]) => [...touching(rides)].filter(([r]) => isStall(r)).map(([, beside]) => beside.size);
+const stallNeighbours = (rides: PlacedRide[]) => [...touching(rides)].filter(([r]) => RIDES[r.ride].type === 'Stall').map(([, beside]) => beside.size);
 const oneSeaters = (rides: PlacedRide[]) => rides.filter((r) => RIDES[r.ride].seats === 1).length;
 const covered = (rides: PlacedRide[]) => rides.reduce((n, r) => n + r.cells.length, 0);
 
-/** Whether the layout achieves a vision, or null if the vision is about seated guests. Only open rides and stalls count. */
+/** Whether the layout achieves a vision, or null if the vision is about seated guests. Only open rides and stalls count, and finished scenery for the squares it covers. */
 export function layoutMeets(p: PlayerState, v: Vision): boolean | null {
 	const open = p.rides.filter((r) => r.open);
 	if (v.sameColorGroup) return biggestGroup(open) >= v.sameColorGroup;

@@ -196,7 +196,7 @@ describe('optional maps', () => {
 		}
 	});
 	it('a dock opens the whole shore, and only a dock does', () => {
-		const rides: [string, number, number][] = [['Teacups', 2, 1], ['Lazy River', 4, 5]];
+		const rides: [string, number, number][] = [['Arcade', 2, 1], ['Lazy River', 4, 5]];
 		const dry = park(west.slice(0, -1), rides, 'Lakeside');
 		expect([ferryRuns(dry), ...dry.rides.map((r) => r.open)]).toEqual([false, false, false]);
 		const wet = park(west, rides, 'Lakeside');
@@ -204,7 +204,7 @@ describe('optional maps', () => {
 		// Lazy River: 2, and 1 for the lake.
 		expect(wet.rides[1].rating).toBe(3);
 		// A path on the far shore is joined up too, so a ride beside it opens.
-		expect(park([...west, [2, 4], [2, 5]], [['Teacups', 2, 6]], 'Lakeside').rides[0].open).toBe(true);
+		expect(park([...west, [2, 4], [2, 5]], [['Arcade', 2, 6]], 'Lakeside').rides[0].open).toBe(true);
 	});
 	it('covering a dock with a ride closes it', () => {
 		expect(pathsNeeded(park([], [['Teacups', 4, 0]], 'Lakeside')).get('4,5')).toBe(6);

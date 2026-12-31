@@ -32,6 +32,7 @@ function outline(cells: Cell[]): string {
 function statsOf(r: PlacedRide): Stat[] {
 	const def = RIDES[r.ride];
 	if (def.type === 'Stall') return r.built ? [{ kind: 'cash', n: r.income }] : [];
+	if (def.type === 'Scenery') return def.income ? [{ kind: 'cash', n: def.income }] : [{ kind: 'rating', n: def.rating }];
 	const now = r.open ? r : def;
 	return [
 		{ kind: 'cash', n: now.income },
@@ -75,7 +76,7 @@ const gates = computed(() =>
 );
 const circleText = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `+${c.guests}` : c.rating ? `${c.rating}★` : '−1w');
 const circleHint = (c: Circle) => (c.cash ? `$${c.cash}` : c.guests ? `${c.guests} guest${c.guests > 1 ? 's' : ''} from the bag` : c.rating ? `${c.rating} rating` : 'this build takes 1 week less');
-/** Circles in plain sight; used ones (from a demolished stall) are dimmed. */
+/** Circles in plain sight; used ones (from a demolished stall or scenery) are dimmed. */
 const circles = computed(() => {
 	const covered = new Set([...props.player.paths, ...props.player.rides.flatMap((r) => r.cells)].map((c) => cellKey(...c)));
 	return map.value.circles.filter((c) => !covered.has(cellKey(...c.cell))).map((c) => ({ ...c, used: props.player.circles.includes(cellKey(...c.cell)) }));
@@ -115,7 +116,7 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<text :x="l.spot.x" :y="l.spot.y + 0.09" text-anchor="middle" :font-size="Math.min(0.34, (l.spot.len * 0.9) / (l.label.length * 0.56))" font-weight="700" :fill="l.name === 'Restrooms' ? '#0f172a' : '#f8fafc'">{{ l.label }}</text>
 		</g>
 		<g v-for="c in circles" :key="`c${c.cell}`" :opacity="c.used ? 0.25 : 1">
-			<title>{{ c.used ? 'Bonus already gained' : `Bonus: ${circleHint(c)}, when a ride or stall covers it` }}</title>
+			<title>{{ c.used ? 'Bonus already gained' : `Bonus: ${circleHint(c)}, when a ride, stall or scenery covers it` }}</title>
 			<circle :cx="c.cell[1] + 0.5" :cy="c.cell[0] + 0.5" r="0.36" fill="#fde68a" stroke="#92400e" stroke-width="0.05" />
 			<text :x="c.cell[1] + 0.5" :y="c.cell[0] + 0.61" text-anchor="middle" font-size="0.3" font-weight="700" fill="#451a03">{{ circleText(c) }}</text>
 		</g>
