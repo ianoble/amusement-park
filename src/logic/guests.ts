@@ -1,5 +1,6 @@
 /** Seating guests: preview days, the morning of the Grand Opening, and visions. */
-import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, ratingOf, VISIONS, type GuestType, type Guests } from '../data/gameConfig';
+import { layoutMeets, visionOf } from './visions';
 import type { PlacedRide, PlayerState, PreviewResult } from './types';
 
 export const noGuests = (): Guests => ({ Family: 0, Thrill: 0, Water: 0, Charm: 0 });
@@ -70,6 +71,8 @@ export function morningScore(p: PlayerState, r: PlacedRide, guests: GuestType[],
 export function meetsVision(p: PlayerState, name: string | null, seating: Seating): boolean {
 	const v = VISIONS.find((x) => x.name === name);
 	if (!v) return false;
+	const layout = layoutMeets(p, v);
+	if (layout !== null) return layout;
 	const rides = ridesWithSeats(p);
 	const own = (t: GuestType) => rides.reduce((n, r) => n + (RIDES[r.ride].type === t ? (seating[r.uid] ?? []).filter((g) => g === t).length : 0), 0);
 	if (v.matching) return own(v.matching.type) >= v.matching.needed;
@@ -80,7 +83,7 @@ export function meetsVision(p: PlayerState, name: string | null, seating: Seatin
 
 /** A strong morning for this player: the most rating (their vision included), then money. */
 export function suggestSeating(p: PlayerState, players: number): Seating {
-	const v = VISIONS.find((x) => x.name === p.vision);
+	const v = visionOf(p);
 	const base = (r: PlacedRide, on: Guests) => {
 		const s = morningScore(p, r, listGuests(on), players);
 		return s.rating * 100 + s.cash;
@@ -91,8 +94,8 @@ export function suggestSeating(p: PlayerState, players: number): Seating {
 		if (v?.matching) return v.matching.type === type ? matches(r, on) : 0;
 		if (v?.usedRides) return RIDES[r.ride].used && countGuests(on) ? 1 : 0;
 		if (v?.everyColor) return matches(r, on) ? 1 : 0;
-		return v && countGuests(on) === seats ? 1 : 0;
+		return v?.fullSeats && countGuests(on) === seats ? 1 : 0;
 	};
-	const total = (s: Seating) => ridesWithSeats(p).reduce((n, r) => n + base(r, tally(s[r.uid] ?? [])), 0) + (meetsVision(p, p.vision, s) ? CONFIG.visionRating * 100 : 0);
+	const total = (s: Seating) => ridesWithSeats(p).reduce((n, r) => n + base(r, tally(s[r.uid] ?? [])), 0) + (v && meetsVision(p, v.name, s) ? ratingOf(v) * 100 : 0);
 	return [0, 300, 2000].map((weight) => bestFill(p, (r, on, seats) => base(r, on) + weight * lean(r, on, seats))).reduce((a, b) => (total(b) > total(a) ? b : a));
 }

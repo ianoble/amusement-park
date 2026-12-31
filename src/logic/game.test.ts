@@ -31,9 +31,8 @@ describe('setup', () => {
 		for (const [n, lots, bag] of [[4, 7, 70], [5, 8, 80]]) {
 			const G = newGame('s', n, true).G();
 			expect([G.lots.length, G.usedDeck.length, G.bag.length, G.supply.Arcade, G.dealer]).toEqual([lots, 24 - lots, bag - 5 - 3 * n, 5, false]);
-			for (const p of Object.values(G.players)) expect(new Set(p.visionsDealt).size).toBe(2);
-			const dealt = Object.values(G.players).flatMap((p) => p.visionsDealt);
-			expect(Math.max(...dealt.map((v) => dealt.filter((x) => x === v).length))).toBeLessThanOrEqual(2);
+			// Every vision is a single card, so nobody shares one.
+			expect(new Set(Object.values(G.players).flatMap((p) => p.visionsDealt)).size).toBe(2 * n);
 		}
 	});
 	it('starts once everyone keeps one of their visions', () => {

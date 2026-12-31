@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import ComplexityWheels from './ComplexityWheels.vue';
 import ParkGrid from './ParkGrid.vue';
-import { CONFIG, MAPS, MAX_COMPLEXITY, VISIONS, type MapId } from '../data/gameConfig';
+import VisionValue from './VisionValue.vue';
+import { MAPS, MAX_COMPLEXITY, VISIONS, type MapId } from '../data/gameConfig';
 import { actors, mapOwner, mapPicker } from '../logic/game';
 import { startPark } from '../logic/park';
 import type { ParkState, PlayerState } from '../logic/types';
@@ -10,8 +11,7 @@ import type { ParkState, PlayerState } from '../logic/types';
 /** Before the first turn: keep one of two secret visions, and before that pick a map if the game uses them. */
 const props = defineProps<{ G: ParkState; me: string; nameOf: (s: string) => string }>();
 const emit = defineEmits<{ act: [name: string, ...args: unknown[]] }>();
-const dealt = computed(() => props.G.players[props.me].visionsDealt);
-const textOf = (name: string) => VISIONS.find((v) => v.name === name)?.text;
+const dealt = computed(() => props.G.players[props.me].visionsDealt.flatMap((name) => VISIONS.find((v) => v.name === name) ?? []));
 const map = ref<MapId>('Standard');
 const picker = computed(() => mapPicker(props.G));
 /** The rest of the queue, in the order they pick. */
@@ -44,16 +44,16 @@ const blank = (id: MapId): PlayerState => {
 		</div>
 		<h3 class="font-semibold text-fuchsia-200">Your two visions (you keep one after the maps)</h3>
 		<ul class="text-sm text-slate-300">
-			<li v-for="v in dealt" :key="v"><strong>{{ v }}.</strong> {{ textOf(v) }}</li>
+			<li v-for="v in dealt" :key="v.name"><strong>{{ v.name }}</strong> <VisionValue :vision="v" /> {{ v.text }}</li>
 		</ul>
 	</section>
 	<section v-else class="space-y-3 rounded-lg border border-fuchsia-600/60 bg-slate-900 p-4">
 		<h2 class="text-lg font-bold text-fuchsia-200">Choose your secret vision</h2>
 		<template v-if="actors(G).includes(me)">
-			<p class="text-sm text-slate-300">Achieve it on the morning of the Grand Opening for {{ CONFIG.visionRating }} rating. The other card goes back in the box.</p>
+			<p class="text-sm text-slate-300">Achieve it on the morning of the Grand Opening to gain its rating. More Ferris wheels means it's harder, and scores more. The other card goes back in the box.</p>
 			<div class="grid gap-2 sm:grid-cols-2">
-				<button v-for="v in dealt" :key="v" type="button" class="btn-quiet p-3 text-left" @click="emit('act', 'keepVision', v)">
-					<strong class="block">{{ v }}</strong><span class="text-sm text-slate-300">{{ textOf(v) }}</span>
+				<button v-for="v in dealt" :key="v.name" type="button" class="btn-quiet p-3 text-left" @click="emit('act', 'keepVision', v.name)">
+					<strong class="block">{{ v.name }}</strong><VisionValue class="text-sm" :vision="v" /><span class="block text-sm text-slate-300">{{ v.text }}</span>
 				</button>
 			</div>
 		</template>

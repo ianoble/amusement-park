@@ -12,7 +12,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 18,
+	rules: 19,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -95,9 +95,8 @@ export const CONFIG = {
 	minShowBid: 1,
 
 	visionsDealt: 2,
-	/** Copies of each vision card, by player count. */
-	visionCopies: { 2: 1, 3: 1, 4: 2, 5: 2 } as Record<number, number>,
-	visionRating: 8,
+	/** Rating for a vision, by its difficulty. */
+	visionRating: { 1: 6, 2: 8, 3: 10 },
 };
 
 export interface PathPiece {
@@ -372,6 +371,8 @@ export const HEADLINERS: Headliner[] = [
 export interface Vision {
 	name: string;
 	text: string;
+	/** How hard it is, from 1 to MAX_DIFFICULTY. Harder ones score more (see CONFIG.visionRating). */
+	difficulty: 1 | 2 | 3;
 	/** Guests on rides of their own color. */
 	matching?: { type: GuestType; needed: number };
 	/** Used rides with any guest. */
@@ -379,15 +380,35 @@ export interface Vision {
 	everyColor?: boolean;
 	/** Every open seat taken, with at least this many seats. */
 	fullSeats?: number;
+	/** Open rides of one color, joined edge to edge. */
+	sameColorGroup?: number;
+	/** Outside edges of the park with an open ride against them. */
+	edges?: number;
+	/** Open stalls that each touch this many open rides. */
+	busyStalls?: { stalls: number; rides: number };
+	/** Open rides printed with exactly 1 seat. */
+	oneSeaters?: number;
+	/** Squares under open rides and stalls. */
+	covered?: number;
 }
 
+export const MAX_DIFFICULTY = 3;
+export const ratingOf = (v: Vision) => CONFIG.visionRating[v.difficulty];
+
+/** One card each. Easiest first. */
 export const VISIONS: Vision[] = [
-	{ name: 'Thrill Capital', text: '5 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 5 } },
-	{ name: 'Family Favorite', text: '7 Family guests on Family rides', matching: { type: 'Family', needed: 7 } },
-	{ name: 'Storybook Park', text: '4 Charm guests on Charm rides', matching: { type: 'Charm', needed: 4 } },
-	{ name: 'Second Chances', text: 'Any guests on 4 used rides', usedRides: 4 },
-	{ name: 'Something for Everyone', text: 'A guest on their own color, for all four colors', everyColor: true },
-	{ name: 'Full House', text: 'In the morning, fill every seat on your open rides. You need at least 9 seats', fullSeats: 9 },
+	{ name: 'End to End', difficulty: 1, text: 'Open rides touching all four edges of your park', edges: 4 },
+	{ name: 'Second Chances', difficulty: 1, text: 'Any guests on 4 used rides', usedRides: 4 },
+	{ name: 'Something for Everyone', difficulty: 1, text: 'A guest on their own color, for all four colors', everyColor: true },
+	{ name: 'Themed Land', difficulty: 1, text: '3 open rides of the same color, joined side to side', sameColorGroup: 3 },
+	{ name: 'Snack Break', difficulty: 1, text: '2 open stalls, each beside at least 2 open rides', busyStalls: { stalls: 2, rides: 2 } },
+	{ name: 'Full House', difficulty: 2, text: 'In the morning, fill every seat on your open rides. You need at least 9 seats', fullSeats: 9 },
+	{ name: 'Small Wonders', difficulty: 2, text: '7 open rides with exactly 1 seat printed on them', oneSeaters: 7 },
+	{ name: 'Storybook Park', difficulty: 2, text: '4 Charm guests on Charm rides', matching: { type: 'Charm', needed: 4 } },
+	{ name: 'Not an Inch to Spare', difficulty: 2, text: 'Your open rides and stalls cover at least 45 squares', covered: 45 },
+	{ name: 'Making Waves', difficulty: 3, text: '4 Water guests on Water rides', matching: { type: 'Water', needed: 4 } },
+	{ name: 'Thrill Capital', difficulty: 3, text: '5 Thrill guests on Thrill rides', matching: { type: 'Thrill', needed: 5 } },
+	{ name: 'Family Favorite', difficulty: 3, text: '6 Family guests on Family rides', matching: { type: 'Family', needed: 6 } },
 ];
 
 export interface Show {

@@ -23,6 +23,7 @@ import AuctionPanel from '../components/AuctionPanel.vue';
 import AuctionResults from '../components/AuctionResults.vue';
 import GuestDots from '../components/GuestDots.vue';
 import VisionPanel from '../components/VisionPanel.vue';
+import VisionValue from '../components/VisionValue.vue';
 import ReturnPanel from '../components/ReturnPanel.vue';
 import GateOpening from '../components/GateOpening.vue';
 import MorningPanel from '../components/MorningPanel.vue';
@@ -316,7 +317,7 @@ onUnmounted(() => {
 						<p class="flex justify-between">Guests in line <strong>{{ countGuests(me.line) }}/{{ CONFIG.lineLimit }}</strong></p>
 						<GuestDots class="mt-1" :guests="listGuests(me.line)" />
 					</div>
-					<p v-if="myVision" class="mt-2 border-t border-slate-800 pt-2 text-sm leading-snug"><strong class="text-fuchsia-200">{{ myVision.name }}</strong><span class="block text-xs text-slate-300">{{ myVision.text }}</span></p>
+					<p v-if="myVision" class="mt-2 border-t border-slate-800 pt-2 text-sm leading-snug"><strong class="text-fuchsia-200">{{ myVision.name }}</strong> <VisionValue class="text-xs" :vision="myVision" /><span class="block text-xs text-slate-300">{{ myVision.text }}</span></p>
 				</section>
 				<Scoreboard :class="on('rivals')" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :acting="acting" :can-look="!choosingMaps" @look="viewing = $event" />
 				<ShowsPanel :class="on('info')" :G="G" :name-of="nameOf" :park-of="parkOf" />
@@ -367,7 +368,7 @@ onUnmounted(() => {
 
 					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm lg:hidden" :class="mode && 'max-lg:hidden'">
 						<span v-if="G.stage !== 'over'">Line {{ countGuests(me.line) }}/{{ CONFIG.lineLimit }} <GuestDots :guests="listGuests(me.line)" /></span>
-						<span v-if="myVision" class="text-fuchsia-200">Vision: <strong>{{ myVision.name }}</strong> <span class="text-xs text-slate-400">{{ myVision.text }}</span></span>
+						<span v-if="myVision" class="text-fuchsia-200">Vision: <strong>{{ myVision.name }}</strong> <VisionValue class="text-xs" :vision="myVision" /> <span class="text-xs text-slate-400">{{ myVision.text }}</span></span>
 					</div>
 
 					<!-- Below the park on phones, so it can grow without moving the park. -->

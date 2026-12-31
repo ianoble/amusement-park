@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, VISIONS, type GuestType } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, RIDES, ratingOf, VISIONS, type GuestType } from '../data/gameConfig';
 import { actors, checkMove } from '../logic/game';
 import { listGuests, meetsVision, morningScore, ridesWithSeats, seatsOn, suggestSeating, tally, type Seating } from '../logic/guests';
 import type { ParkState } from '../logic/types';
@@ -64,7 +64,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 						<button v-for="(t, i) in on(r.uid)" :key="i" type="button" :aria-label="`Take ${t} off ${r.ride}`" @click="remove(r.uid, i)"><GuestDots :guests="[t]" :size="28" /></button>
 						<button v-for="i in seatsOn(p, r) - on(r.uid).length" :key="`s${i}`" type="button" :disabled="!next" :aria-label="`Seat a guest on ${r.ride}`" @click="add(r.uid)"><GuestDots :guests="[]" :empty="1" :size="28" /></button>
 						<span v-if="RIDES[r.ride].anyGuest" class="ml-1 text-xs text-sky-300">Any color scores</span>
-						<span v-if="p.crewed === r.uid" class="ml-1 text-xs text-sky-300">TV crew: +1 each</span>
+						<span v-if="p.crewed === r.uid" class="ml-1 text-xs text-sky-300">TV crew: +{{ HEADLINER.crew }} each</span>
 						<span v-if="p.extraSeat === r.uid" class="ml-1 text-xs text-sky-300">Extra seat</span>
 					</div>
 				</li>
@@ -73,7 +73,7 @@ const freeSeat = computed(() => rides.value.some((r) => on(r.uid).length < seats
 				<button type="button" class="btn" :disabled="checkMove(G, me, 'seatGuests', [seating]) !== true" @click="emit('act', 'seatGuests', seating)">Seat these guests</button>
 				<span class="text-sm">This morning: <strong class="text-amber-300">+{{ totals.rating + festival }} rating</strong>, <strong class="text-emerald-300">${{ totals.cash + stallCash }}</strong><span v-if="stallCash" class="text-slate-400"> (${{ stallCash }} from stalls)</span><span v-if="festival" class="text-slate-400"> ({{ festival }} from the Food festival)</span></span>
 			</div>
-			<p v-if="vision" class="text-sm" :class="meetsVision(p, vision.name, seating) ? 'text-emerald-300' : 'text-slate-300'">{{ vision.name }} ({{ vision.text }}): {{ meetsVision(p, vision.name, seating) ? 'achieved' : 'not yet' }}</p>
+			<p v-if="vision" class="text-sm" :class="meetsVision(p, vision.name, seating) ? 'text-emerald-300' : 'text-slate-300'">{{ vision.name }} ({{ vision.text }}, {{ ratingOf(vision) }} rating): {{ meetsVision(p, vision.name, seating) ? 'achieved' : 'not yet' }}</p>
 			<p v-if="left.length" class="text-sm text-slate-300">{{ freeSeat ? 'You still have empty seats.' : '' }} {{ p.jobs.includes('performers') ? `Street performers send up to ${HEADLINER.performers} waiting guests home happy for ${HEADLINER.performerRating} rating each. The rest` : 'Guests without a seat' }} will leave for a rival this afternoon.</p>
 		</template>
 		<p v-else class="text-sm text-slate-300">Your guests are seated. Waiting for {{ actors(G).map(nameOf).join(', ') }}.</p>

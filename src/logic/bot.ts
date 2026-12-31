@@ -1,8 +1,9 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
+import { edgesReached, visionOf, visionProgress, visionShare } from './visions';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
 export interface BotMove {
@@ -32,7 +33,7 @@ export const BOT_STYLES: BotStyle[] = [
 	{ name: 'Thrill Seeker', text: 'Likes Thrill rides', likes: { Thrill: 3 }, hurry: 0.65, vision: 'Thrill Capital' },
 	{ name: 'Family Park', text: 'Likes Family rides', likes: { Family: 1.5 }, hurry: 0.4, perSeat: 1.5, vision: 'Family Favorite' },
 	{ name: 'Garden Lover', text: 'Likes Charm rides', likes: { Charm: 2 }, hurry: 0.6, vision: 'Storybook Park' },
-	{ name: 'Water Fan', text: 'Likes Water rides', likes: { Water: 3 }, hurry: 0.65, vision: 'Something for Everyone' },
+	{ name: 'Water Fan', text: 'Likes Water rides', likes: { Water: 3 }, hurry: 0.65, vision: 'Making Waves' },
 	{ name: 'Big Dreamer', text: 'Goes for the biggest rides', likes: {}, hurry: 0.3, perSeat: 1, vision: 'Full House' },
 	{ name: 'Bargain Hunter', text: 'Bids high for used rides', likes: {}, hurry: 0.6, bids: 1.5, vision: 'Second Chances' },
 ];
@@ -47,7 +48,7 @@ export function styleOf(G: ParkState, seat: string): BotStyle {
 /** Taken off a new ride's worth for each copy the park already has. */
 const REPEAT = 1.5;
 
-/** Added to a ride's worth if it helps toward a show or the bot's vision. */
+/** Added to a ride's worth if it helps toward a show. */
 const GOAL_BONUS = 1;
 
 /** Path plans worth checking for a ride that would then fit. */
@@ -61,6 +62,9 @@ const RIDES_BEFORE_RIDGE = 2;
 
 /** First season to restore the old ride in, once money is less tight. */
 const RESTORE_FROM = 3;
+
+/** First season to clear rows for a vision. */
+const CLEAR_FROM = 2;
 
 /** Least a job has to be worth for each week. Resting earns $1. */
 const JOB_WORTH = 0.35;
@@ -82,6 +86,16 @@ const DOLLAR = 0.25;
 /** The share of a used ride's worth that bots bid, so that prices stay close to those of similar new rides. */
 const BID_SHARE = 0.7;
 
+/** How hard bots chase their vision, for each rating it scores. More than its worth, because every step counts on the way to an all-or-nothing goal. */
+const VISION_PULL = 1.25;
+/** Points for how far along the vision is. */
+const visionPoints = (p: PlayerState) => {
+	const v = visionOf(p);
+	return v ? VISION_PULL * ratingOf(v) * visionProgress(p) : 0;
+};
+/** Rating to add to a spot's worth for the vision, so that it comes to that many points. */
+const visionGain = (before: number, after: PlayerState) => 2 * (visionPoints(after) - before);
+
 /** Everything from winter on scores double, so there a bot counts 2 rating as 1 point. */
 const points = (p: PlayerState, rating: number) => (p.renovating ? rating / 2 : rating);
 
@@ -99,13 +113,13 @@ function appeal(G: ParkState, p: PlayerState, ride: string, style: BotStyle): nu
 	if (def.type === 'Stall') return 0;
 	const has = (type: string) => p.rides.filter((r) => RIDES[r.ride].type === type).length;
 	const show = SHOWS.some((s) => G.shows.includes(s.name) && s.type === def.type && has(s.type) < s.needed);
-	const vision = VISIONS.find((v) => v.name === p.vision);
-	const goal = vision?.matching?.type === def.type || (vision?.usedRides && def.used) || (vision?.everyColor && !has(def.type));
+	const vision = visionOf(p);
 	return (
 		(style.likes[def.type as GuestType] ?? 0) +
 		(style.perSeat ?? 0) * (def.seats - 1) +
 		(show ? GOAL_BONUS : 0) +
-		(goal ? GOAL_BONUS : 0) -
+		// Anywhere but in an auction there is a spot to judge, which already counts the vision.
+		(vision && G.stage === 'auction' ? VISION_PULL * ratingOf(vision) * visionShare(p, ride) : 0) -
 		REPEAT * p.rides.filter((r) => r.ride === ride).length
 	);
 }
@@ -113,7 +127,9 @@ function appeal(G: ParkState, p: PlayerState, ride: string, style: BotStyle): nu
 /** How many more guests of this color the park has room for. */
 function wanted(p: PlayerState, type: GuestType): number {
 	const seats = p.rides.reduce((n, r) => n + (RIDES[r.ride].type === type ? RIDES[r.ride].seats : 0), 0);
-	return seats - p.line[type];
+	const v = visionOf(p);
+	const short = v?.matching?.type === type ? p.line[type] < Math.min(v.matching.needed, seats) : v?.everyColor && seats > 0 && !p.line[type];
+	return seats - p.line[type] + (short ? 2 : 0);
 }
 /** The best guests to take from a list, one at a time. */
 function pickGuests(p: PlayerState, from: GuestType[], count: number, best = true): GuestType[] {
@@ -148,6 +164,7 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 	for (const k of openWater(p, ride)) taken.delete(k);
 	const connected = connectedPaths(p);
 	const blocked = (r: number, c: number) => r < lockedRows(p) || r >= CONFIG.gridRows || c < 0 || c >= CONFIG.gridCols || taken.has(cellKey(r, c));
+	const vision = visionPoints(p);
 	let best: { placement: Placement; gain: number; snug: number } | null = null;
 	for (const { rotation, flipped, cells: shape } of orientations(RIDES[ride].shape))
 		for (let row = lockedRows(p); row < CONFIG.gridRows; row++)
@@ -156,7 +173,8 @@ function bestSpot(p: PlayerState, ride: string, allowClosed = false, touching?: 
 				if (cells.some(([r, c]) => blocked(r, c)) || (touching && !cells.some((c) => touching.has(cellKey(...c))))) continue;
 				const edge = cells.flatMap(neighbours);
 				if (!allowClosed && !RIDES[ride].noPath && !edge.some((c) => connected.has(cellKey(...c)))) continue;
-				const gain = points(p, previewPark(p, { ride, cells }).rating - p.rating);
+				const after = previewPark(p, { ride, cells });
+				const gain = points(p, after.rating - p.rating + visionGain(vision, after));
 				// Path frontage is what runs out first, so use as little as possible.
 				const frontage = edge.filter((c) => connected.has(cellKey(...c))).length;
 				const snug = edge.filter(([r, c]) => blocked(r, c)).length - 4 * frontage - (cells.some((c) => ahead.has(cellKey(...c))) ? 6 : 0);
@@ -190,6 +208,7 @@ function roomySpot(p: PlayerState, ride: string): { placement: Placement; lost: 
 	const connected = connectedPaths(p);
 	const tight = bestSpot(p, ride);
 	const before = roomLeft(p);
+	const vision = visionPoints(p);
 	let best: { placement: Placement; lost: number; score: number } | null = null;
 	for (const { placement, cells } of openSpots(p, ride)) {
 		if (!RIDES[ride].noPath && !cells.flatMap(neighbours).some((c) => connected.has(cellKey(...c)))) continue;
@@ -198,7 +217,7 @@ function roomySpot(p: PlayerState, ride: string): { placement: Placement; lost: 
 		const same = tight && (['row', 'col', 'rotation', 'flipped'] as const).every((k) => tight.placement[k] === placement[k]);
 		// Ground it stands on is put to use, so only count what it cuts off.
 		const lost = Math.max(0, before - roomLeft(after) - cells.length);
-		const score = points(p, after.rating - p.rating) - lost * ROOM + (same ? TIGHT : 0);
+		const score = points(p, after.rating - p.rating + visionGain(vision, after)) - lost * ROOM + (same ? TIGHT : 0);
 		if (!best || score > best.score) best = { placement, lost, score };
 	}
 	return best;
@@ -243,13 +262,28 @@ function bestSwap(G: ParkState, p: PlayerState, ride: string): { placement: Plac
 		if (!spot || checkRide(p, ride, placedCells(ride, spot.placement)) !== true) continue;
 		const def = RIDES[old.ride];
 		// In winter, compare what the old ride would still score with what the new one will.
-		const lost = isWinter(G) ? def.seats * 1.2 + points(p, old.rating) : rideValue(G, old.ride) + (old.rating - def.rating) / 2;
+		const lost = visionPoints(p) - visionPoints(without) + (isWinter(G) ? def.seats * 1.2 + points(p, old.rating) : rideValue(G, old.ride) + (old.rating - def.rating) / 2);
 		const gain = spot.gain + (isWinter(G) ? points(p, old.rating) : 0);
 		const keep = isWinter(G) ? 1 : 0.5;
 		if (!best || gain * keep - lost > best.gain * keep - best.lost) best = { placement: spot.placement, gain, lost };
 	}
 	return best;
 }
+
+/** Stalls that would help the vision, with what each is worth in points. */
+function visionStalls(p: PlayerState): { m: BotMove; gain: number; weeks: number }[] {
+	const v = visionOf(p);
+	if (!v?.busyStalls && !v?.covered) return [];
+	return STALLS.filter((s) => s.cost <= (p.cash ?? 0)).flatMap((s) => {
+		const spot = bestSpot(p, s.name);
+		if (!spot) return [];
+		const after = previewPark(p, { ride: s.name, cells: placedCells(s.name, spot.placement) });
+		return [{ m: { move: 'build', args: [s.name, spot.placement] }, gain: visionPoints(after) - visionPoints(p) - s.cost * (p.renovating ? WINTER_DOLLAR : DOLLAR), weeks: s.weeks }];
+	});
+}
+
+/** The vision needs a ride against the back edge, and rows are still in the way. */
+const needsBackRow = (p: PlayerState) => !!visionOf(p)?.edges && lockedRows(p) > 0 && edgesReached(p.rides) < 4;
 
 interface PathPlan extends BotMove {
 	cells: Cell[];
@@ -330,6 +364,9 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		if (plan) return lay(plan);
 	}
 
+	const unlock: BotMove = { move: 'unlockRow', args: [] };
+	if (needsBackRow(me) && G.quarter >= CLEAR_FROM && cash >= CONFIG.unlockRowCost + 2 && ok(unlock)) return unlock;
+
 	const options: { m: BotMove; score: number }[] = [];
 	const scoreOf = (ride: string, gain: number, cost: number) => (rideValue(G, ride) + appeal(G, me, ride, style) + (gain - RIDES[ride].rating) / 2 - cost * DOLLAR + 1) / RIDES[ride].weeks ** style.hurry;
 	const consider = (move: string, ride: string, cost: number) => {
@@ -351,13 +388,14 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: (worth + appeal(G, me, ride, style)) / def.weeks ** style.hurry });
 	}
 	for (const r of NEW_RIDES) if (G.supply[r.name] > 0 && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
+	for (const s of visionStalls(me)) if (s.weeks <= weeksLeft && s.gain > 0.3) options.push({ m: s.m, score: s.gain / s.weeks ** style.hurry });
 	options.sort((a, b) => b.score - a.score);
 	if (options.length) {
 		// Before settling on one, check whether it would wall off the rest of the park.
 		const checked = options.slice(0, OPTIONS_CHECKED).map(({ m, score }) => {
 			const ride = String(m.args[0]);
-			// A swap has to stay on the ride it replaces.
-			if (overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
+			// A swap has to stay on the ride it replaces, and a stall takes too little room to matter.
+			if (RIDES[ride].type === 'Stall' || overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
 			const roomy = roomySpot(me, ride);
 			return roomy ? { m: { move: m.move, args: [ride, roomy.placement] }, score: score - (roomy.lost * ROOM) / RIDES[ride].weeks ** style.hurry } : { m, score };
 		});
@@ -455,6 +493,8 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 			if (swap) add({ move, args: [ride, swap.placement] }, base + swap.gain - swap.lost, def.weeks);
 		}
 	}
+	if (second !== 'build') for (const s of visionStalls(me)) add(s.m, s.gain, s.weeks);
+	if (needsBackRow(me)) add({ move: 'unlockRow', args: [] }, 1.2, 1);
 	if (second !== 'headliner') {
 		const line = countGuests(me.line);
 		const seats = openSeats(me);
@@ -492,7 +532,8 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 			const free = (Object.keys(MAPS) as MapId[]).filter((m) => mapOwner(G, m) === undefined);
 			return { move: 'chooseMap', args: [free[Math.floor(rand() * free.length)]] };
 		}
-		const easiest = ['Something for Everyone', 'Storybook Park', 'Second Chances', 'Full House', 'Thrill Capital', 'Family Favorite'];
+		// VISIONS runs from the easiest to the hardest.
+		const easiest = VISIONS.map((v) => v.name);
 		return { move: 'keepVision', args: [me.visionsDealt.find((v) => v === style.vision) ?? [...me.visionsDealt].sort((a, b) => easiest.indexOf(a) - easiest.indexOf(b))[0]] };
 	}
 	if (G.stage === 'play') {

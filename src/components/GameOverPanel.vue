@@ -40,7 +40,7 @@ const won = computed(() => winners(props.G));
 				</li>
 			</ul>
 			<ul v-if="done" class="space-y-1 text-sm">
-				<li v-for="s in order" :key="s"><strong :style="{ color: colorOf(s) }">{{ nameOf(s) }}</strong> revealed {{ G.players[s].vision }}: <strong v-if="G.players[s].visionMet" class="text-emerald-300">+{{ CONFIG.visionRating }} rating</strong><span v-else class="text-slate-400">not achieved</span></li>
+				<li v-for="s in order" :key="s"><strong :style="{ color: colorOf(s) }">{{ nameOf(s) }}</strong> revealed {{ G.players[s].vision }}: <strong v-if="G.players[s].visionMet" class="text-emerald-300">+{{ G.players[s].score!.vision }} rating</strong><span v-else class="text-slate-400">not achieved</span></li>
 			</ul>
 			<OpeningScores v-if="done" :G="G" :order="order" :name-of="nameOf" :color-of="colorOf" />
 			<div v-if="done" class="flex flex-wrap gap-2">

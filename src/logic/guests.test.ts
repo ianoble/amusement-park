@@ -1,4 +1,4 @@
-import type { GuestType } from '../data/gameConfig';
+import { ratingOf, VISIONS, type GuestType } from '../data/gameConfig';
 import { describe, expect, it } from 'vitest';
 import { countGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, suggestSeating, tally } from './guests';
 import { park } from './testUtils';
@@ -72,6 +72,38 @@ describe('visions', () => {
 		expect([meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 0], 'Water')), meetsVision(big, 'Full House', fill([3, 3, 2, 1, 1, 1, 1], 'Water'))]).toEqual([false, true]);
 		const small = { ...big, rides: big.rides.slice(0, 3) };
 		expect([meetsVision(small, 'Full House', fill([3, 3, 2], 'Water')), meetsVision({ ...small, extraSeat: '0' }, 'Full House', fill([4, 3, 2], 'Water'))]).toEqual([false, true]);
+	});
+});
+
+describe('visions about the layout', () => {
+	const met = (p: ReturnType<typeof park>, name: string) => meetsVision(p, name, {});
+	const path = col(4, 9, 2);
+	it('Themed Land needs 3 open rides of one color joined up', () => {
+		const three = park(path, [['Teacups', 8, 5], ['Teacups', 6, 5], ['Arcade', 4, 5]]);
+		expect(met(three, 'Themed Land')).toBe(true);
+		expect(met(park(path, [['Teacups', 8, 5], ['Teacups', 6, 5], ['Arcade', 3, 5]]), 'Themed Land')).toBe(false);
+		expect(met(park(path, [['Teacups', 8, 5], ['Drop Tower', 6, 5], ['Arcade', 4, 5]]), 'Themed Land')).toBe(false);
+		expect(met({ ...three, rides: three.rides.map((r, i) => (i === 1 ? { ...r, open: false } : r)) }, 'Themed Land')).toBe(false);
+	});
+	it('End to End needs open rides against all four edges', () => {
+		const at = (cells: [number, number][]) => ({ ...park([], []), rides: cells.map((c, i) => ({ uid: String(i), ride: 'Arcade', cells: [c], built: true, open: true, rating: 0, income: 0 })) });
+		expect([met(at([[0, 0], [9, 9]]), 'End to End'), met(at([[0, 3], [5, 0], [9, 5]]), 'End to End')]).toEqual([true, false]);
+	});
+	it('Snack Break needs 2 stalls that each touch 2 open rides', () => {
+		const rides: [string, number, number][] = [['Arcade', 8, 5], ['Teacups', 5, 5], ['Snack Stand', 7, 5], ['Arcade', 2, 5], ['Snack Stand', 4, 5]];
+		expect(met(park(path, rides), 'Snack Break')).toBe(true);
+		expect(met(park(path, rides.slice(0, 4)), 'Snack Break')).toBe(false);
+		expect(met(park(path, [...rides.slice(0, 3), ['Snack Stand', 4, 5]]), 'Snack Break')).toBe(false);
+	});
+	it('Small Wonders counts printed seats, and Not an Inch counts squares under rides and stalls', () => {
+		const many = (n: number, ride: string, size: number) => ({ ...park(path, []), rides: Array.from({ length: n }, (_, i) => ({ uid: String(i), ride, cells: Array(size).fill([0, 0]), built: true, open: true, rating: 0, income: 0 })) });
+		expect([met(many(6, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Go-Karts', 4), 'Small Wonders')]).toEqual([false, true, false]);
+		expect(met({ ...many(7, 'Arcade', 4), extraSeat: '0' }, 'Small Wonders')).toBe(true);
+		expect([met(many(4, 'Arcade', 11), 'Not an Inch to Spare'), met(many(5, 'Snack Stand', 9), 'Not an Inch to Spare')]).toEqual([false, true]);
+	});
+	it('has 12 different cards that pay 6, 8 or 10', () => {
+		expect(new Set(VISIONS.map((v) => v.name)).size).toBe(12);
+		expect([1, 2, 3].map((n) => VISIONS.filter((v) => v.difficulty === n).map(ratingOf))).toEqual([[6, 6, 6, 6, 6], [8, 8, 8, 8], [10, 10, 10]]);
 	});
 });
 

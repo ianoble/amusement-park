@@ -1,7 +1,8 @@
 import type { Game } from 'boardgame.io';
 import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
-import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, USED_RIDES, VISIONS, type GuestType, type HeadlinerId, type MapId, type SeasonJobId } from '../data/gameConfig';
+import { CONFIG, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, USED_RIDES, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId, type SeasonJobId } from '../data/gameConfig';
+import { visionOf } from './visions';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark, startPark, wornRide } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
@@ -651,8 +652,9 @@ function finishOpening(G: ParkState) {
 	for (const p of Object.values(G.players)) p.cash = cashOf(p) - Object.values(G.showBids[p.id]).reduce((n, b) => n + b, 0);
 	for (const s of seats(G).sort(lowestFirst(G))) {
 		const p = G.players[s];
-		if (p.visionMet) gain(p, 'vision', CONFIG.visionRating);
-		log(G, s, `revealed ${p.vision}: ${p.visionMet ? `achieved (+${CONFIG.visionRating} rating)` : 'not achieved'}`);
+		const worth = ratingOf(visionOf(p)!);
+		if (p.visionMet) gain(p, 'vision', worth);
+		log(G, s, `revealed ${p.vision}: ${p.visionMet ? `achieved (+${worth} rating)` : 'not achieved'}`);
 	}
 	G.stage = 'over';
 	const won = winners(G);
@@ -1025,13 +1027,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	const ids = Array.from({ length: numPlayers }, (_, i) => String(i));
 	const firstPlayer = ids[random.Die(numPlayers) - 1];
 	const bag = random.Shuffle(GUEST_TYPES.flatMap((t) => Array<GuestType>(CONFIG.bag[numPlayers][t]).fill(t)));
-	const visions = random.Shuffle(VISIONS.flatMap((v) => Array<string>(CONFIG.visionCopies[numPlayers]).fill(v.name)));
-	// Nobody gets the same vision twice. Hands are dealt in turn, and a repeat is swapped for the next different card.
-	const dealVisions = () => {
-		const hand: string[] = [];
-		while (hand.length < CONFIG.visionsDealt) hand.push(...visions.splice(visions.findIndex((v) => !hand.includes(v)), 1));
-		return hand;
-	};
+	const visions = random.Shuffle(VISIONS.map((v) => v.name));
 	const town = bag.splice(-CONFIG.townSize);
 	const G: ParkState = {
 		stage: 'setup',
@@ -1054,7 +1050,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 					circles: [],
 					circleRating: 0,
 					jobs: [],
-					visionsDealt: dealVisions(),
+					visionsDealt: visions.splice(-CONFIG.visionsDealt),
 					vision: null,
 					held: [],
 					carry: null,
