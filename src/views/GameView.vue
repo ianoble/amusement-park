@@ -4,7 +4,7 @@ import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, isRide, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
-import { countGuests, listGuests, openSeats, previewDay } from '../logic/guests';
+import { countGuests, listGuests, openSeats, previewDay, rehearsalRating } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
 import { PLAYER_COLORS, type Cell, type ParkState, type Placement } from '../logic/types';
 import { useMatchPlayers } from '../composables/useMatchPlayers';
@@ -463,7 +463,7 @@ onUnmounted(() => {
 								</template>
 							</div>
 							<button type="button" class="btn-quiet col-span-3 text-left" @click="move('rest')">
-								<strong class="block">Rest until week {{ quarterLine(G) }}</strong><span class="text-xs text-slate-400">{{ isWinter(G) ? 'Earns nothing in winter' : `Earns $${(quarterLine(G) - me.week) * CONFIG.restCash}` }}</span>
+								<strong class="block">Rest until week {{ quarterLine(G) }}</strong><span class="text-xs text-slate-400">{{ isWinter(G) ? `Dress Rehearsal: gives ${rehearsalRating(me, quarterLine(G) - me.week)} rating` : `Earns $${(quarterLine(G) - me.week) * CONFIG.restCash}` }}</span>
 							</button>
 						</div>
 						<div v-if="me.held.length" :class="on('park', 'build')">

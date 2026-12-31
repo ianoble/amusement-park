@@ -17,6 +17,9 @@ export const seatsOn = (p: PlayerState, r: PlacedRide) => (r.open && RIDES[r.rid
 export const ridesWithSeats = (p: PlayerState) => p.rides.filter((r) => seatsOn(p, r) > 0);
 export const openSeats = (p: PlayerState) => p.rides.reduce((n, r) => n + seatsOn(p, r), 0);
 
+/** Rating for resting this many weeks in winter: test-run a different open ride with seats each week. */
+export const rehearsalRating = (p: PlayerState, weeks: number) => Math.min(weeks, CONFIG.rehearsalMax, ridesWithSeats(p).length);
+
 /** Who sits where, by ride uid. */
 export type Seating = Record<string, GuestType[]>;
 

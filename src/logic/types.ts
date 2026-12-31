@@ -73,6 +73,8 @@ export interface PlayerState {
 	circles: string[];
 	/** Rating from bonus circles, kept even if the ride closes. */
 	circleRating: number;
+	/** Rating from the Dress Rehearsal. */
+	rehearsal: number;
 	/** Headliner cards taken in winter. */
 	jobs: HeadlinerId[];
 	/** True in winter, when new rides may replace old ones too. */

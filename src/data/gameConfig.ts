@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 20,
+	rules: 21,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -40,6 +40,8 @@ export const CONFIG = {
 	overtimeCost: 2,
 	/** For each week rested, except in winter. */
 	restCash: 1,
+	/** Dress Rehearsal: resting in winter gives 1 rating a week, each for a different open ride with seats, up to this many. */
+	rehearsalMax: 3,
 
 	townSize: 5,
 	startingLine: 3,

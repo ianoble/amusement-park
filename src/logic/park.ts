@@ -199,7 +199,7 @@ export function refreshPark(p: PlayerState): void {
 		p.linked = true;
 		p.circleRating += street;
 	}
-	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.circleRating;
+	p.rating = p.rides.reduce((n, r) => n + r.rating, 0) + p.circleRating + p.rehearsal;
 }
 
 /** Put down whatever the player's map starts with. */

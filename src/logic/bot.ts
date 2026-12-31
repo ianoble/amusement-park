@@ -1,7 +1,7 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
 import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
-import { countGuests, openSeats, ridesWithSeats, seatsOn, suggestSeating } from './guests';
+import { countGuests, openSeats, rehearsalRating, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
 import { edgesReached, visionOf, visionProgress, visionShare } from './visions';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
@@ -551,7 +551,10 @@ function winterPlan(G: ParkState, me: PlayerState, style: BotStyle): BotMove {
 			add({ move: 'headliner', args: [job.id, choice] }, worth[job.id] - job.cost * WINTER_DOLLAR, job.weeks);
 		}
 	}
-	return found.sort((a, b) => b.score - a.score)[0]?.m ?? { move: 'rest', args: [] };
+	const best = found.sort((a, b) => b.score - a.score)[0];
+	// A Dress Rehearsal gives 1 rating (half a point) a week, so it beats anything smaller once few enough weeks are left.
+	const rehearse = rehearsalRating(me, weeksLeft) === weeksLeft && (best?.score ?? 0) < 0.5;
+	return best && !rehearse ? best.m : { move: 'rest', args: [] };
 }
 
 export function botDecision(G: ParkState, seat: string, rand: () => number = Math.random, style = styleOf(G, seat)): BotMove | null {

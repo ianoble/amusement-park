@@ -148,7 +148,7 @@ describe('one or two actions', () => {
 });
 
 describe('actions', () => {
-	it('rest goes to the line for $1 a week, and nothing in winter', () => {
+	it('rest goes to the line for $1 a week, and pays no money in winter', () => {
 		const g = newGame();
 		const a = g.cur();
 		g.must(a, 'layPaths', [[9, 4]]);
@@ -520,6 +520,32 @@ function winterGame(players = 2) {
 	return g;
 }
 
+describe('Dress Rehearsal', () => {
+	it('gives 1 rating a week for resting in winter, up to 3, and keeps it for the Grand Opening', () => {
+		for (const [week, gain] of [[51, 1], [50, 2], [49, 3], [44, 3]]) {
+			const g = winterGame();
+			const a = g.cur();
+			g.tweak((G) => (G.players[a].week = week));
+			for (const id of [g.other(a)]) g.tweak((G) => (G.players[id].week = 51));
+			if (g.cur() !== a) g.must(g.cur(), 'rest');
+			const { rating, cash } = g.p(a);
+			g.must(a, 'rest');
+			expect([g.p(a).rating - rating, g.p(a).cash]).toEqual([gain, cash]);
+			while (g.G().stage === 'play') g.must(g.cur(), 'rest');
+			expect(g.p(a).score!.start).toBe(rating + gain);
+		}
+	});
+	it('needs a different open ride with seats for each week', () => {
+		const g = winterGame();
+		const a = g.cur();
+		g.tweak((G) => (G.players[a].rides = [mk('b', 'Ferris Wheel', 5, 3, 1), mk('s', 'Snack Stand', 9, 3)]));
+		g.tweak((G) => G.players[a].rides.forEach((r) => (r.open = true)));
+		const rating = g.p(a).rating;
+		g.must(a, 'rest');
+		expect(g.p(a).rating - rating).toBe(1);
+	});
+});
+
 describe('Headliners', () => {
 	it('come up 3 at a time, one of each, and only in winter', () => {
 		expect(checkMove(newGame().G(), newGame().cur(), 'headliner', ['parade'])).toMatch(/winter/);
@@ -604,9 +630,9 @@ describe('Big Debut', () => {
 		expect([ride.open, ride.debut, ride.rating]).toEqual([true, true, 2 * 2]);
 		expect(g.p(a).rating).toBe(before + ride.rating);
 		g.finishQuarter();
-		// Nothing is halved when the day starts.
-		expect(g.p(a).score!.start).toBe(before + ride.rating);
-		expect(g.p(g.other(a)).score!.start).toBe(before);
+		// Nothing is halved when the day starts. Both rested for 3 weeks or more, for 3 rating.
+		expect(g.p(a).score!.start).toBe(before + ride.rating + 3);
+		expect(g.p(g.other(a)).score!.start).toBe(before + 3);
 	});
 	it('lets new rides replace old ones, but only in winter', () => {
 		const g = winterGame();
@@ -665,8 +691,8 @@ describe('Grand Opening', () => {
 		});
 		g.finishQuarter();
 		expect(g.G().stage).toBe('morning');
-		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, plus 6 for the Light parade.
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([16, 10]);
+		// Gardens 4 + Ferris Wheel 3 + Log Flume 3 beside no pond = 10, plus 3 for the Dress Rehearsal and 6 for the Light parade.
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([19, 13]);
 		expect(actors(g.G()).sort()).toEqual(['0', '1']);
 		expect(g.act(a, 'seatGuests', { a: ['Charm', 'Charm'] })).toBe(false);
 		expect(g.act(a, 'seatGuests', { a: ['Thrill'] })).toBe(false);
@@ -686,8 +712,8 @@ describe('Grand Opening', () => {
 		g.must(b, 'commitShows', { Fireworks: 5, 'Splash Party': 1 });
 		// The tie goes to the lower rating.
 		expect([g.p(a).showsWon, g.p(b).showsWon]).toEqual([['Splash Party'], ['Fireworks']]);
-		expect(g.p(a).score).toEqual({ start: 10, headliners: 6, morning: 8, walkIns: 0, wanderers: 0, shows: 6, vision: 0 });
-		expect([g.p(a).rating, g.p(b).rating]).toEqual([30, 10 + 2 + 6]);
+		expect(g.p(a).score).toEqual({ start: 13, headliners: 6, morning: 8, walkIns: 0, wanderers: 0, shows: 6, vision: 0 });
+		expect([g.p(a).rating, g.p(b).rating]).toEqual([33, 13 + 2 + 6]);
 		expect(g.state().ctx.gameover).toEqual({ winner: a, winners: [a], ranking: [a, b] });
 	});
 	it('walk-ins take a seat of their color in the lowest rated park that has one', () => {
@@ -699,7 +725,7 @@ describe('Grand Opening', () => {
 		g.finishQuarter();
 		g.tweak((G) => (G.bag = ['Family', 'Family', 'Family', 'Charm', 'Charm', 'Charm', 'Charm', 'Charm']));
 		g.must(a, 'seatGuests', { a: ['Charm'] });
-		// 18 v 10: b takes two for 18, then a takes two; the fifth Charm guest goes home.
+		// 21 v 13: b takes two for 21, then a takes two; the fifth Charm guest goes home.
 		expect([g.p(b).score!.walkIns, g.p(a).score!.walkIns]).toEqual([8, 8]);
 	});
 	it('a wandering guest chooses between parks only when there are two to choose from', () => {

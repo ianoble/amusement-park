@@ -3,7 +3,7 @@ import { defineGame } from '@engine/client';
 import type { BaseGameState } from '@engine/client';
 import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SEASON_JOB, SEASON_JOBS, SEASONS, SHOWS, USED_RIDES, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId, type SeasonJobId } from '../data/gameConfig';
 import { visionOf } from './visions';
-import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
+import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, rehearsalRating, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark, startPark, wornRide } from './park';
 import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
 
@@ -836,10 +836,13 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		const p = G.players[c.playerID];
 		const weeks = quarterLine(G) - p.week;
 		const earned = isWinter(G) ? 0 : weeks * CONFIG.restCash;
+		const rehearsal = isWinter(G) ? rehearsalRating(p, weeks) : 0;
 		p.cash = cashOf(p) + earned;
+		p.rehearsal += rehearsal;
+		p.rating += rehearsal;
 		advance(G, p, weeks);
-		log(G, p.id, `rested for ${plural(weeks, 'week')}${earned ? `, earning $${earned}` : ''}`);
-		record(G, 'rest', p.id, { weeks });
+		log(G, p.id, `rested for ${plural(weeks, 'week')}${earned ? `, earning $${earned}` : ''}${rehearsal ? `, with a Dress Rehearsal for ${rehearsal} rating` : ''}`);
+		record(G, 'rest', p.id, rehearsal ? { weeks, rehearsal } : { weeks });
 		afterAction(c, 'rest');
 	},
 	advertise(c, pick: GuestType) {
@@ -1051,6 +1054,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 					line: tally(bag.splice(-CONFIG.startingLine)),
 					circles: [],
 					circleRating: 0,
+					rehearsal: 0,
 					jobs: [],
 					visionsDealt: visions.splice(-CONFIG.visionsDealt),
 					vision: null,

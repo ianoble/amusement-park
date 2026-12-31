@@ -9,7 +9,7 @@ import type { Cell, ParkState, PlayerState } from './types';
 /** A park with these paths and rides: [name, row, col, rotation, built]. */
 export function park(paths: Cell[], rides: [string, number, number, number?, boolean?][], map?: MapId): PlayerState {
 	const p: PlayerState = {
-		id: '0', map, cash: 0, week: 0, arrival: 0, lineOrder: null, paths, pathPieces: [], lockedRows: 2, line: noGuests(), circles: [], circleRating: 0, jobs: [], visionsDealt: [], vision: null, held: [], carry: null, rating: 0, showsWon: [],
+		id: '0', map, cash: 0, week: 0, arrival: 0, lineOrder: null, paths, pathPieces: [], lockedRows: 2, line: noGuests(), circles: [], circleRating: 0, rehearsal: 0, jobs: [], visionsDealt: [], vision: null, held: [], carry: null, rating: 0, showsWon: [],
 		rides: rides.map(([ride, row, c, rotation = 0, built = true], i) => ({ uid: String(i), ride, cells: placedCells(ride, { row, col: c, rotation, flipped: false }), built, open: false, rating: 0, income: 0 })),
 	};
 	refreshPark(p);
