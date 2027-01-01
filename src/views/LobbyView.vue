@@ -557,6 +557,8 @@ onUnmounted(stopPolling);
 						<p class="mt-2 text-slate-400">{{ gameDef.description }}</p>
 					</div>
 					<div class="flex items-center gap-3 shrink-0">
+					<!-- Temporary, until the rules have a home of their own. -->
+					<a href="https://claude.ai/artifact/X4udxwJEpGeySviH91qgtL" target="_blank" rel="noopener" class="btn-quiet">Rules</a>
 					<router-link v-if="onComputer" to="/learn" class="btn">Learn to play</router-link>
 					<template v-if="isLoggedIn">
 						<span class="text-sm text-slate-400">Signed in as <strong class="text-white">{{ playerName }}</strong></span>
