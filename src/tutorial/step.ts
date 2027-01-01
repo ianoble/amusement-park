@@ -41,6 +41,8 @@ export const me = (G: ParkState) => G.players[YOU];
 
 export interface Chapter {
 	name: string;
+	/** Sets up a later point in the year, instead of playing up to it. */
+	scene?: (G: ParkState) => void;
 	/** Moves already made when it starts. */
 	before: Play[];
 	steps: Step[];

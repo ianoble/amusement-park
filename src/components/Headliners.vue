@@ -51,6 +51,7 @@ function done(id: HeadlinerId, choice: unknown) {
 				v-for="j in cards"
 				:id="j.id"
 				:key="j.id"
+				:data-guide="`headliner-${j.id}`"
 				night
 				:name="j.name"
 				:weeks="j.weeks"

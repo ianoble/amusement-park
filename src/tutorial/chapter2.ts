@@ -129,6 +129,6 @@ export const CHAPTER_2: Chapter = {
 			text: (G) => `It gives ${carousel(G)!.rating} rating: ${RIDES[PRIZE].rating}, plus 1 beside the Gardens. And it earns $1 more on preview days beside the Restrooms.`,
 			target: guide('park'),
 		},
-		{ title: "That's a full season!", text: 'Summer and autumn work the same way: build, preview day, auction. Winter has no auction. It ends with your Grand Opening, when the highest rating wins. Have fun!' },
+		{ title: "That's a full season!", text: "Summer and autumn work the same way: build, preview day, auction. Winter is different: it ends with your Grand Opening. That's next!" },
 	],
 };

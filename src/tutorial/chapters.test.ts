@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { previewDay } from '../logic/guests';
+import { qualifiedShows } from '../logic/game';
+import { countGuests, openSeats, previewDay } from '../logic/guests';
+import { checkCells } from '../logic/park';
 import type { ParkState } from '../logic/types';
 import { CHAPTER_1 } from './chapter1';
 import { CHAPTER_2 } from './chapter2';
+import { CHAPTER_3 } from './chapter3';
 import { createLocalGame, RIVAL, YOU, type Play } from './localGame';
 import type { Chapter, Placing, Step } from './step';
 
@@ -16,7 +19,7 @@ function must(game: Game, p: Play) {
 	expect(game.play(...p), `${p[0]} ${p[1]}`).toBe(true);
 }
 function begin(chapter: Chapter): Game {
-	const game = createLocalGame();
+	const game = createLocalGame(chapter.scene);
 	for (const p of chapter.before) must(game, p);
 	return game;
 }
@@ -81,9 +84,38 @@ const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
 		expect(ride).toMatchObject({ open: true, income: 2 });
 		expect(say).toContain('gives 6 rating: 5, plus 1 beside');
 	},
+	"It's almost time!": (G, _, game) => {
+		expect(game.actor()).toBe(YOU);
+		// Both parks could really have been built.
+		for (const p of Object.values(G.players)) {
+			expect(p.rides.every((r) => r.open)).toBe(true);
+			const empty = { ...p, rides: [], paths: [] };
+			expect(checkCells(empty, p.paths, true)).toBe(true);
+			expect(checkCells(empty, p.rides.flatMap((r) => r.cells))).toBe(true);
+			const all = [...p.paths, ...p.rides.flatMap((r) => r.cells)].map(String);
+			expect(new Set(all).size).toBe(all.length);
+		}
+	},
+	'Dress Rehearsal': (G, say) => {
+		expect(me(G).week).toBe(50);
+		expect(say).toContain('2 weeks left');
+	},
+	'Morning: your guests ride': (G) => expect([countGuests(me(G).line), openSeats(me(G)), me(G).rehearsal]).toEqual([9, 8, 2]),
+	'What a morning!': (_, say) => expect(say).toContain('scored 18 rating. You met your secret vision'),
+	'Afternoon: walk-ins': (_, say) => expect(say).toContain('You got 3, worth 4 rating each'),
+	'One got away': (G, say) => {
+		expect(say).toContain('gave them 2 rating');
+		expect(me(G).score!.wanderers).toBe(0);
+	},
+	'Split your money': (G) => {
+		expect(G.shows.filter((s) => qualifiedShows(G, YOU).includes(s) && !qualifiedShows(G, RIVAL).includes(s))).toEqual(['Fireworks']);
+		expect([YOU, RIVAL].every((s) => qualifiedShows(G, s).includes('Character Parade'))).toBe(true);
+		expect(me(G).cash).toBeGreaterThan(rival(G).cash!);
+	},
+	"You're ready to open your own park!": (_, say) => expect(say).toContain('You won, 83 to 69'),
 };
 
-describe.each([CHAPTER_1, CHAPTER_2])('$name', (chapter) => {
+describe.each([CHAPTER_1, CHAPTER_2, CHAPTER_3])('$name', (chapter) => {
 	it('plays to the end, and what the guide says is true', () => {
 		const game = begin(chapter);
 		const marks: number[] = [];
@@ -109,7 +141,7 @@ describe.each([CHAPTER_1, CHAPTER_2])('$name', (chapter) => {
 });
 
 it('checks every fact against a real step', () => {
-	const titles = [...CHAPTER_1.steps, ...CHAPTER_2.steps].map((s) => s.title);
+	const titles = [...CHAPTER_1.steps, ...CHAPTER_2.steps, ...CHAPTER_3.steps].map((s) => s.title);
 	expect(Object.keys(FACTS).filter((t) => !titles.includes(t))).toEqual([]);
 });
 
@@ -132,6 +164,31 @@ it('works whatever the player bids at the auction', () => {
 			for (const s of CHAPTER_2.steps.slice(bid + 3)) run(game, s);
 			expect(me(G()).rides.some((r) => r.ride === 'Antique Carousel' && r.open)).toBe(true);
 		}
+});
+
+it('tells the truth however the player seats their guests and bids', () => {
+	const act = CHAPTER_3.steps.findIndex((s) => s.title === 'Fill every seat');
+	const shows = CHAPTER_3.steps.findIndex((s) => s.title === 'Split your money');
+	const last = CHAPTER_3.steps[CHAPTER_3.steps.length - 1];
+	// Thrill on the Teacups, so Family is the only color without a match.
+	const clumsy = { 's0-0': ['Thrill'], 's0-1': ['Charm'], 's0-2': ['Charm'], 's0-3': ['Thrill'], 's0-4': ['Water', 'Family'], 's0-5': ['Charm', 'Family'] };
+	const awful = { ...clumsy, 's0-4': ['Family', 'Family'] };
+	for (const seating of [clumsy, awful])
+		for (const parade of [0, 11]) {
+			const game = begin(CHAPTER_3);
+			for (const s of CHAPTER_3.steps.slice(0, act)) run(game, s);
+			run(game, { ...CHAPTER_3.steps[act], play: [YOU, 'seatGuests', seating] });
+			const met = me(game.state.value!).visionMet;
+			expect(met).toBe(seating === clumsy);
+			expect((CHAPTER_3.steps[act + 1].text as (G: ParkState) => string)(game.state.value!)).toContain(met ? 'You met' : "didn't meet");
+			expect(me(game.state.value!).line).toMatchObject({ Family: 0, Thrill: 0, Water: 0, Charm: 0 });
+			expect(rival(game.state.value!).score!.wanderers).toBe(2);
+			run(game, { ...CHAPTER_3.steps[shows], play: [YOU, 'commitShows', { Fireworks: 1, 'Character Parade': parade }] });
+			const G = game.state.value!;
+			expect((last.text as (G: ParkState) => string)(G)).toContain(me(G).rating > rival(G).rating ? 'You won' : 'Moonhop Park won');
+		}
+	expect(CHAPTER_3.steps[act].accepts!({ 's0-0': ['Family'] })).toBe(false);
+	expect(CHAPTER_3.steps[shows].accepts!({ Fireworks: 0, 'Character Parade': 12 })).toBe(false);
 });
 
 it('lets the player choose any guest and either vision', () => {

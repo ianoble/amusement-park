@@ -50,7 +50,7 @@ onUnmounted(() => {
 					<h3 class="text-lg font-bold">Everyone's money</h3>
 					<ul class="w-full max-w-72 space-y-1">
 						<li v-for="p in money" :key="p.id" class="flex justify-between gap-3 rounded-lg bg-white/80 px-3 py-1.5 font-semibold">
-							<span class="flex min-w-0 items-center gap-2"><Mascot :animal="parkOf(p.id).mascot" :token="parkOf(p.id).hex" class="size-9 shrink-0" /><span class="min-w-0 leading-tight"><span class="block truncate">{{ parkOf(p.id).name }}</span><span class="block truncate text-xs font-normal">{{ nameOf(p.id) }}{{ p.id === me ? ' (you)' : '' }}</span></span></span>
+							<span class="flex min-w-0 items-center gap-2"><Mascot :animal="parkOf(p.id).mascot" :token="parkOf(p.id).hex" class="size-9 shrink-0" /><span class="min-w-0 leading-tight"><span class="block truncate">{{ parkOf(p.id).name }}</span><span v-if="nameOf(p.id) !== parkOf(p.id).name" class="block truncate text-xs font-normal">{{ nameOf(p.id) }}{{ p.id === me && nameOf(p.id) !== 'You' ? ' (you)' : '' }}</span></span></span>
 							<span v-if="open" class="tabular-nums">${{ p.cash }}</span>
 						</li>
 					</ul>

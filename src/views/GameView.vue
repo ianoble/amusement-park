@@ -257,12 +257,14 @@ const resultsClosed = ref(false);
 
 /** The gates swing open once per match on this device, not again after a reload. */
 const gatesKey = `amusement-park:gates:${props.matchID}:${props.playerID}`;
-const gatesSeen = ref(!!localStorage.getItem(gatesKey));
+const gatesSeen = ref(!props.local && !!localStorage.getItem(gatesKey));
 const showGates = computed(() => !gatesSeen.value && gatesOpen(G.value) && G.value.stage !== 'over');
 function closeGates() {
 	gatesSeen.value = true;
-	localStorage.setItem(gatesKey, '1');
+	if (!props.local) localStorage.setItem(gatesKey, '1');
 }
+// The tutorial can go back to before the gates opened.
+watch(() => !!props.local && !gatesOpen(G.value), (shut) => shut && (gatesSeen.value = false));
 
 /** The rival whose park is open for a look. */
 const viewing = ref<string | null>(null);
@@ -311,7 +313,7 @@ onUnmounted(() => {
 		</div>
 
 		<main v-else class="p-4 max-lg:p-2 max-lg:pb-28">
-			<GateOpening v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
+			<GateOpening data-guide="gates" v-if="showGates" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" @done="closeGates" />
 			<RivalPark v-if="viewing != null" v-model="viewing" :G="G" :me="playerID" :name-of="nameOf" :park-of="parkOf" :style-for="botStyle" />
 			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_25rem_21rem]'">
 			<!-- Always in view on a wide screen. On a phone these belong to the tabs. -->
@@ -354,18 +356,18 @@ onUnmounted(() => {
 					<button type="button" class="btn" @click="move('finishBuild', overtime)">Finish in {{ me.carry.weeks - overtime }} wk{{ overtime ? ` for $${overtime * CONFIG.overtimeCost}` : '' }}</button>
 				</div>
 			</section>
-			<MorningPanel :class="on('park')" v-if="G.stage === 'morning'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<MorningPanel data-guide="morning" :class="on('park')" v-if="G.stage === 'morning'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<section v-if="G.stage === 'wander' && myMove" :class="on('park')" class="space-y-3 rounded-lg border border-amber-600/60 bg-slate-900 p-4">
 				<h2 class="text-lg font-bold text-amber-200">Afternoon: a guest is leaving</h2>
 				<p class="text-sm text-slate-300">You have {{ countGuests(me.line) }} waiting. Which rival gets the next one, and {{ CONFIG.wandererRating }} rating?</p>
 				<div class="flex flex-wrap gap-2"><button v-for="o in opponents.filter((x) => checkMove(G, playerID, 'sendGuest', [x.id]) === true)" :key="o.id" type="button" class="btn" @click="move('sendGuest', o.id)">{{ nameOf(o.id) }} ({{ o.rating }} rating)</button></div>
 			</section>
-			<section v-if="['morning', 'wander', 'opening'].includes(G.stage)" :class="on('park')" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+			<section v-if="['morning', 'wander', 'opening'].includes(G.stage)" data-guide="day" :class="on('park')" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 				<h2 class="mb-1 text-sm font-semibold text-slate-300">The day so far</h2>
 				<OpeningScores :G="G" :order="Object.keys(G.players)" :name-of="nameOf" :color-of="colorOf" />
 			</section>
 			<AuctionPanel data-guide="auction-now" :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
-			<OpeningPanel :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<OpeningPanel data-guide="shows" :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 
 				<section data-guide="park" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="[on('park'), G.stage === 'auction' && 'min-[106rem]:sticky min-[106rem]:top-[4.5rem]']">
 					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 lg:hidden">
@@ -436,7 +438,7 @@ onUnmounted(() => {
 						<p v-if="second" class="rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:hidden" role="status">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter give double rating. New rides can also replace old ones, just like rides you won.</p>
-						<Headliners :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
+						<Headliners data-guide="headliners" :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
@@ -550,7 +552,7 @@ onUnmounted(() => {
 				</div>
 			</div>
 
-			<GameOverPanel v-if="G.stage === 'over' && !resultsClosed" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @download="downloadLog" @close="resultsClosed = true" />
+			<GameOverPanel v-if="G.stage === 'over' && !resultsClosed" :buttons="!local" :G="G" :me="playerID" :name-of="nameOf" :color-of="colorOf" @download="downloadLog" @close="resultsClosed = true" />
 			<section v-else-if="G.stage === 'over'" class="mt-4 rounded-lg border border-slate-800 bg-slate-900/60 p-3"><h2 class="mb-1 text-sm font-semibold text-slate-300">Final scores</h2><OpeningScores :G="G" :order="ranking(G)" :name-of="nameOf" :color-of="colorOf" /></section>
 		</main>
 

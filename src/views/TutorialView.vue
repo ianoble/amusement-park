@@ -5,6 +5,7 @@ import { PARKS } from '../components/theme';
 import { useComputer } from '../composables/useComputer';
 import { CHAPTER_1 } from '../tutorial/chapter1';
 import { CHAPTER_2 } from '../tutorial/chapter2';
+import { CHAPTER_3 } from '../tutorial/chapter3';
 import type { Placing } from '../tutorial/step';
 import { createLocalGame, RIVAL, YOU, type LocalGame } from '../tutorial/localGame';
 import type { ParkState } from '../logic/types';
@@ -13,7 +14,7 @@ import GameView from './GameView.vue';
 /** Learn to play: the real game screen against a scripted rival, with a guide who lights up one thing at a time. */
 const RIVAL_DELAY_MS = 2200;
 const REPLY_DELAY_MS = 900;
-const CHAPTERS = [CHAPTER_1, CHAPTER_2];
+const CHAPTERS = [CHAPTER_1, CHAPTER_2, CHAPTER_3];
 const GAP = 14;
 
 const props = defineProps<{ chapter?: string }>();
@@ -65,6 +66,8 @@ const canNext = computed(() => !step.value.act && (!step.value.rival || watched.
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let replying = false;
+/** The screen shows the new step, so it can be measured. */
+let drawn = false;
 function enter(i: number) {
 	clearTimeout(timer);
 	replying = false;
@@ -74,6 +77,8 @@ function enter(i: number) {
 	started.value = G.value;
 	logFrom.value = G.value.log.length;
 	scrolled = false;
+	drawn = false;
+	nextTick(() => (drawn = true));
 	const moves = [...(step.value.rival ?? [])];
 	const playNext = () => {
 		const m = moves.shift()!;
@@ -97,8 +102,7 @@ function back(to: number) {
 function restart() {
 	clearTimeout(timer);
 	view.value?.cancel();
-	game.rewind(0);
-	for (const p of CHAPTERS[number.value].before) game.play(...p);
+	game.begin(CHAPTERS[number.value]);
 	enter(0);
 }
 watch(number, restart);
@@ -156,7 +160,7 @@ let frame = 0;
 function follow() {
 	frame = requestAnimationFrame(follow);
 	const ui = view.value;
-	if (!ui) return;
+	if (!ui || !drawn) return;
 	if (step.value.act && step.value.done?.(G.value, ui)) return enter(at.value + 1);
 	reply();
 	const el = lit();
@@ -251,7 +255,7 @@ onUnmounted(() => {
 					</div>
 				</div>
 			</div>
-			<nav v-if="!at" class="mt-3 grid grid-cols-2 gap-2" aria-label="Chapters">
+			<nav v-if="!at" class="mt-3 grid grid-cols-3 gap-1.5" aria-label="Chapters">
 				<router-link v-for="(c, i) in CHAPTERS" :key="c.name" :to="`/learn/${i + 1}`" class="rounded-lg border-2 px-2 py-1.5 text-sm leading-tight hover:bg-amber-100" :class="i === number ? 'border-slate-900 font-semibold' : 'border-slate-300'" :aria-current="i === number ? 'page' : undefined"><span class="block text-xs text-slate-600">Chapter {{ i + 1 }}</span>{{ c.name }}</router-link>
 			</nav>
 			<div class="mt-3 flex items-center gap-2">

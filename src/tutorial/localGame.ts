@@ -23,7 +23,7 @@ export const YOU = '0';
 export const RIVAL = '1';
 
 /** Take these out of the pile, in order. */
-function pull<T>(pile: T[], wanted: T[]): T[] {
+export function pull<T>(pile: T[], wanted: T[]): T[] {
 	for (const x of wanted) {
 		const i = pile.indexOf(x);
 		if (i < 0) throw new Error(`The tutorial needs ${String(x)}, which isn't in the game`);
@@ -68,7 +68,7 @@ function stack(G: ParkState) {
 }
 
 /** A two-player game in this browser, against a rival whose moves are all scripted. */
-export function createLocalGame() {
+export function createLocalGame(scene?: (G: ParkState) => void) {
 	const state = shallowRef<ParkState>();
 	let client: ReturnType<typeof Client>;
 	let history: Play[] = [];
@@ -83,20 +83,34 @@ export function createLocalGame() {
 		G.dealerDeck = [...first, ...cards];
 	}
 
+	/** The walk-ins come in a fixed order as well. The bag is dealt from the end. */
+	function stackWalkIns(G: ParkState) {
+		const order = pull<GuestType>(G.bag, ['Family', 'Thrill', 'Charm', 'Water', 'Thrill', 'Family', 'Charm', 'Family']);
+		G.bag = [...G.bag, ...order.reverse()];
+	}
+	const ARRANGE: Partial<Record<ParkState['stage'], (G: ParkState) => void>> = { auction: stackDealer, morning: stackWalkIns };
+
 	/** Make a move. Returns true, or why it isn't allowed. */
 	function play(...[seat, name, ...args]: Play): true | string {
 		const ok = checkMove(full(), seat, name, args);
 		if (ok !== true) return ok;
 		client.updatePlayerID(seat);
-		const auction = full().stage === 'auction';
+		const before = full().stage;
 		(client.moves[name] as (...a: unknown[]) => void)(...args);
-		if (!auction && full().stage === 'auction') {
+		const arrange = full().stage !== before && ARRANGE[full().stage];
+		if (arrange) {
 			client.updatePlayerID(actors(full())[0]);
-			(client.moves.arrange as (fn: (G: ParkState) => void) => void)(stackDealer);
+			(client.moves.arrange as (fn: (G: ParkState) => void) => void)(arrange);
 		}
 		history.push([seat, name, ...args]);
 		sync();
 		return true;
+	}
+	/** Start from the top of a chapter. */
+	function begin(chapter: { scene?: (G: ParkState) => void; before: Play[] }) {
+		scene = chapter.scene;
+		rewind(0);
+		for (const p of chapter.before) play(...p);
 	}
 	/** Start again, and replay the moves up to this point. */
 	function rewind(moves: number) {
@@ -110,6 +124,7 @@ export function createLocalGame() {
 				setup: ({ random }: { random: Parameters<typeof createInitialState>[0] }) => {
 					const G = createInitialState(random, 2);
 					stack(G);
+					scene?.(G);
 					return G;
 				},
 				moves: { ...gameDef.game.moves, arrange: ({ G }: { G: ParkState }, fn: (G: ParkState) => void) => fn(G) },
@@ -131,6 +146,7 @@ export function createLocalGame() {
 		seats,
 		nameOf: (seat: string | null | undefined) => (seat == null ? '' : seats.value[seat].name),
 		play,
+		begin,
 		rewind,
 		moves: () => history.length,
 		actor: () => actors(full())[0],
