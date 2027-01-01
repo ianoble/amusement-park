@@ -11,6 +11,15 @@
   .btn-quiet {
     @apply cursor-pointer rounded-lg border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40;
   }
+  .panel {
+    @apply rounded-xl border border-slate-700 bg-slate-900;
+  }
+  .field {
+    @apply w-full rounded-lg border border-slate-600 bg-slate-950 px-4 py-2.5 text-white placeholder-slate-500 transition-colors focus:border-amber-400 focus:outline-none;
+  }
+  .text-link {
+    @apply cursor-pointer font-medium text-amber-300 hover:text-amber-200;
+  }
 }
 
 /* Everything grows a little with the screen, so a big monitor isn't full of tiny text. */

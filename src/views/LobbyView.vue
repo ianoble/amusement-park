@@ -6,13 +6,14 @@ import { saveSession, loadSession, clearSession } from "@engine/client";
 import { gameDef, PLAYER_COLORS, type PlayerColor } from "../logic/index";
 import { SERVER_URL } from "../config";
 import Mascot from "../components/Mascot.vue";
+import ParkEntrance from "../components/ParkEntrance.vue";
 import ParkPicker from "../components/ParkPicker.vue";
 import { freeColors, parkColors } from "../components/parkColors";
 import { PARKS } from "../components/theme";
 import { useComputer } from "../composables/useComputer";
 import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchServerSessions } from "../composables/useAuth";
 
-const parkFor = (p: MatchPlayer) => PARKS[parkColors(hostedPlayers.value)[p.id]];
+const parkFor = (p: MatchPlayer, seats = hostedPlayers.value) => PARKS[parkColors(seats)[p.id]];
 
 const POLL_INTERVAL = 3000;
 
@@ -547,41 +548,24 @@ onUnmounted(stopPolling);
 </script>
 
 <template>
-	<div class="min-h-screen bg-slate-900 text-white">
-		<!-- Header -->
-		<header class="border-b border-slate-800">
-			<div class="max-w-5xl mx-auto px-6 py-8">
-				<div class="flex flex-wrap items-start justify-between gap-4">
-					<div>
-						<h1 class="text-4xl font-bold tracking-tight">{{ gameDef.displayName }}</h1>
-						<p class="mt-2 text-slate-400">{{ gameDef.description }}</p>
-					</div>
-					<div class="flex items-center gap-3 shrink-0">
-					<!-- Temporary, until the rules have a home of their own. -->
-					<a href="https://claude.ai/artifact/X4udxwJEpGeySviH91qgtL" target="_blank" rel="noopener" class="btn-quiet">Rules</a>
-					<router-link v-if="onComputer" to="/learn" class="btn">Learn to play</router-link>
-					<template v-if="isLoggedIn">
-						<span class="text-sm text-slate-400">Signed in as <strong class="text-white">{{ playerName }}</strong></span>
-						<button
-							class="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-300 border border-slate-700 hover:border-slate-600 rounded-lg transition-colors"
-							@click="handleLogout"
-						>
-							Sign Out
-						</button>
-					</template>
-					</div>
-				</div>
-			</div>
-		</header>
+	<div class="min-h-screen bg-slate-950 text-slate-100">
+		<ParkEntrance :title="gameDef.displayName">
+			<span v-if="isLoggedIn" class="text-sm text-slate-200 sm:mr-auto">Signed in as <strong class="text-white">{{ playerName }}</strong></span>
+			<!-- Temporary, until the rules have a home of their own. -->
+			<a href="https://claude.ai/artifact/X4udxwJEpGeySviH91qgtL" target="_blank" rel="noopener" class="btn-quiet bg-slate-950/60">Rules</a>
+			<router-link v-if="onComputer" to="/learn" class="btn">Learn to play</router-link>
+			<button v-if="isLoggedIn" type="button" class="btn-quiet bg-slate-950/60" @click="handleLogout">Sign Out</button>
+		</ParkEntrance>
 
 		<!-- Main content -->
-		<main class="max-w-5xl mx-auto px-6 py-8">
+		<main class="mx-auto max-w-5xl px-4 pt-4 pb-12 sm:px-6">
+			<p class="mx-auto mb-6 max-w-2xl text-center text-balance text-slate-300">{{ gameDef.description }}</p>
 
 			<!-- Auth gate -->
 			<template v-if="!isLoggedIn">
-				<div class="max-w-sm mx-auto mt-8 space-y-6">
+				<div class="panel mx-auto max-w-sm space-y-5 p-6">
 					<div class="text-center">
-						<h2 class="text-xl font-semibold">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</h2>
+						<h2 class="text-xl font-bold text-amber-200">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</h2>
 						<p class="mt-1 text-sm text-slate-400">
 							{{ authMode === 'login' ? 'Sign in to create and rejoin games from any device.' : 'Pick a name and a PIN to get started.' }}
 						</p>
@@ -594,7 +578,7 @@ onUnmounted(stopPolling);
 								v-model="authName"
 								placeholder="Your display name"
 								maxlength="24"
-								class="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+								class="field"
 								@keyup.enter="handleAuth"
 							/>
 						</div>
@@ -605,7 +589,7 @@ onUnmounted(stopPolling);
 								type="password"
 								placeholder="4-8 characters"
 								maxlength="8"
-								class="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+								class="field"
 								@keyup.enter="handleAuth"
 							/>
 						</div>
@@ -614,21 +598,21 @@ onUnmounted(stopPolling);
 					<p v-if="loginError" class="text-sm text-red-400 text-center">{{ loginError }}</p>
 
 					<button
-						class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold transition-colors disabled:opacity-50"
+						class="btn w-full py-3 text-base"
 						:disabled="authLoading || !authName.trim() || authPin.length < 4"
 						@click="handleAuth"
 					>
 						{{ authLoading ? 'Please wait...' : (authMode === 'login' ? 'Sign In' : 'Create Account') }}
 					</button>
 
-					<p class="text-center text-sm text-slate-500">
+					<p class="text-center text-sm text-slate-400">
 						<template v-if="authMode === 'login'">
 							Don't have an account?
-							<button class="text-blue-400 hover:text-blue-300 font-medium" @click="authMode = 'register'; loginError = ''">Create one</button>
+							<button class="text-link" @click="authMode = 'register'; loginError = ''">Create one</button>
 						</template>
 						<template v-else>
 							Already have an account?
-							<button class="text-blue-400 hover:text-blue-300 font-medium" @click="authMode = 'login'; loginError = ''">Sign in</button>
+							<button class="text-link" @click="authMode = 'login'; loginError = ''">Sign in</button>
 						</template>
 					</p>
 				</div>
@@ -653,18 +637,18 @@ onUnmounted(stopPolling);
 			<!-- BROWSE MODE -->
 			<template v-else-if="viewMode === 'browse'">
 				<!-- Create game button -->
-				<div class="mb-8">
+				<div class="mb-8 flex justify-center">
 					<button
 						v-if="!showCreateForm"
-						class="px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold transition-colors"
+						class="btn px-8 py-3 text-lg"
 						@click="showCreateForm = true"
 					>
 						Create New Game
 					</button>
 
 					<!-- Create form (inline) -->
-					<div v-else class="p-5 bg-slate-800 border border-slate-700 rounded-xl max-w-md space-y-4">
-						<h3 class="font-semibold">New Game</h3>
+					<div v-else class="panel w-full max-w-md space-y-4 p-5">
+						<h3 class="text-lg font-bold text-amber-200">New Game</h3>
 
 						<div class="space-y-2">
 							<label class="block text-sm text-slate-400">Number of Players</label>
@@ -684,7 +668,7 @@ onUnmounted(stopPolling);
 							>
 								+
 							</button>
-							<span class="text-sm text-slate-500 ml-1">({{ gameDef.minPlayers }}&ndash;{{ CONFIG.bestUpTo }}, or {{ gameDef.maxPlayers }} to experiment)</span>
+							<span class="text-sm text-slate-400 ml-1">({{ gameDef.minPlayers }}&ndash;{{ CONFIG.bestUpTo }}, or {{ gameDef.maxPlayers }} to experiment)</span>
 							</div>
 							<p v-if="numPlayers > CONFIG.bestUpTo" class="text-sm text-amber-300">Experimental. With {{ numPlayers }} players the waits are longer, and it's harder to catch up.</p>
 						</div>
@@ -697,8 +681,8 @@ onUnmounted(stopPolling);
 										type="button"
 										role="switch"
 										:aria-checked="!!setupData[opt.id]"
-										class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-800"
-										:class="setupData[opt.id] ? 'bg-blue-600' : 'bg-slate-600'"
+										class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 focus:ring-offset-slate-900"
+										:class="setupData[opt.id] ? 'bg-amber-500' : 'bg-slate-600'"
 										@click="setupData[opt.id] = !setupData[opt.id]"
 									>
 										<span
@@ -708,7 +692,7 @@ onUnmounted(stopPolling);
 									</button>
 									<span class="text-sm font-medium">{{ opt.label }}</span>
 								</label>
-								<p v-if="opt.description" class="text-xs text-slate-500 ml-14">{{ opt.description }}</p>
+								<p v-if="opt.description" class="text-xs text-slate-400 ml-14">{{ opt.description }}</p>
 							</div>
 						</template>
 
@@ -720,14 +704,14 @@ onUnmounted(stopPolling);
 
 						<div class="flex gap-2">
 							<button
-								class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold text-sm transition-colors disabled:opacity-50"
+								class="btn px-5 py-2.5"
 								:disabled="creating"
 								@click="createMatch"
 							>
 								{{ creating ? "Creating..." : "Create" }}
 							</button>
 							<button
-								class="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm font-medium transition-colors"
+								class="btn-quiet px-5 py-2.5"
 								@click="showCreateForm = false"
 							>
 								Cancel
@@ -740,14 +724,14 @@ onUnmounted(stopPolling);
 				<div class="grid md:grid-cols-2 gap-8">
 					<!-- Your Games -->
 					<section>
-						<h2 class="text-lg font-semibold mb-4 text-slate-300">Your Games</h2>
+						<h2 class="mb-3 text-lg font-bold text-amber-200">Your Games</h2>
 
-						<div v-if="myGames.length === 0" class="p-6 bg-slate-800/50 border border-slate-700/50 rounded-xl text-center">
-							<p class="text-slate-500 text-sm">No active games yet. Create or join one!</p>
+						<div v-if="myGames.length === 0" class="rounded-xl border border-dashed border-slate-700 p-6 text-center">
+							<p class="text-sm text-slate-400">No active games yet. Create or join one!</p>
 						</div>
 
 						<div v-else class="space-y-3">
-							<div v-for="game in myGames" :key="game.matchID" class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden">
+							<div v-for="game in myGames" :key="game.matchID" class="panel overflow-hidden">
 								<div class="p-4">
 									<div class="flex items-center gap-2 mb-1">
 										<span
@@ -759,27 +743,25 @@ onUnmounted(stopPolling);
 											}"
 										/>
 										<span class="text-sm font-medium capitalize">{{ matchStatus(game) }}</span>
-										<span class="text-xs text-slate-500 ml-auto">{{ seatSummary(game.players) }} players</span>
+										<span class="ml-auto text-xs text-slate-400">{{ seatSummary(game.players) }} players</span>
 									</div>
-									<p class="text-xs text-slate-500 mt-1">
-										{{
-											game.players
-												.filter((p) => p.name)
-												.map((p) => p.name)
-												.join(", ")
-										}}
-									</p>
+									<ul class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+										<li v-for="p in game.players" :key="p.id" class="flex items-center gap-1.5">
+											<template v-if="p.name"><Mascot :animal="parkFor(p, game.players).mascot" :token="parkFor(p, game.players).hex" class="size-7 shrink-0" />{{ p.name }}</template>
+											<span v-else class="size-7 rounded-full border-2 border-dashed border-slate-600" role="img" aria-label="Empty seat" />
+										</li>
+									</ul>
 								</div>
-								<div class="flex border-t border-slate-700 divide-x divide-slate-700">
+								<div class="stub flex divide-x divide-slate-700">
 									<button
-										class="flex-1 px-3 py-2 text-xs font-medium text-blue-400 hover:bg-slate-700/50 transition-colors"
+										class="flex-1 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-800 transition-colors"
 										@click="router.push(`/game/${game.matchID}/${game.myPlayerID}`)"
 									>
 										Resume
 									</button>
 									<button
 										v-if="matchStatus(game) === 'waiting' && game.myPlayerID === '0'"
-										class="flex-1 px-3 py-2 text-xs font-medium text-slate-400 hover:bg-slate-700/50 transition-colors"
+										class="flex-1 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors"
 										@click="fillBotsForGame(game.matchID)"
 									>
 										Add Bots
@@ -798,28 +780,26 @@ onUnmounted(stopPolling);
 
 					<!-- Open Games -->
 					<section>
-						<h2 class="text-lg font-semibold mb-4 text-slate-300">Open Games</h2>
+						<h2 class="mb-3 text-lg font-bold text-amber-200">Open Games</h2>
 
-						<div v-if="openGames.length === 0" class="p-6 bg-slate-800/50 border border-slate-700/50 rounded-xl text-center">
-							<p class="text-slate-500 text-sm">No open games right now.</p>
+						<div v-if="openGames.length === 0" class="rounded-xl border border-dashed border-slate-700 p-6 text-center">
+							<p class="text-sm text-slate-400">No open games right now.</p>
 						</div>
 
 						<div v-else class="space-y-3">
-							<div v-for="game in openGames" :key="game.matchID" class="p-4 bg-slate-800 border border-slate-700 rounded-xl">
-								<div class="flex items-center justify-between">
+							<div v-for="game in openGames" :key="game.matchID" class="panel p-4">
+								<div class="flex items-center justify-between gap-3">
 									<div>
 										<p class="text-sm font-medium">{{ seatSummary(game.players) }} players</p>
-										<p class="text-xs text-slate-500 mt-0.5">
-											{{
-												game.players
-													.filter((p) => p.name)
-													.map((p) => p.name)
-													.join(", ") || "No players yet"
-											}}
-										</p>
+										<ul class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+											<li v-for="p in game.players" :key="p.id" class="flex items-center gap-1.5">
+												<template v-if="p.name"><Mascot :animal="parkFor(p, game.players).mascot" :token="parkFor(p, game.players).hex" class="size-7 shrink-0" />{{ p.name }}</template>
+												<span v-else class="size-7 rounded-full border-2 border-dashed border-slate-600" role="img" aria-label="Empty seat" />
+											</li>
+										</ul>
 									</div>
 								<button
-									class="px-4 py-2 bg-green-600 hover:bg-green-500 rounded-lg text-sm font-semibold transition-colors"
+									class="btn px-4 py-2"
 									@click="openJoinModal(game)"
 								>
 									Join
@@ -833,23 +813,23 @@ onUnmounted(stopPolling);
 
 			<!-- HOSTING MODE (waiting room) -->
 			<template v-else-if="viewMode === 'hosting'">
-				<button class="mb-6 text-sm text-slate-500 hover:text-slate-300 transition-colors" @click="backToBrowse">&larr; Back to lobby</button>
+				<button class="mb-4 cursor-pointer text-sm text-slate-400 hover:text-slate-200" @click="backToBrowse">&larr; Back to lobby</button>
 
 				<div class="max-w-md mx-auto space-y-6">
-					<div class="p-5 bg-slate-800 border border-slate-700 rounded-xl space-y-4">
+					<div class="panel p-5 space-y-4">
 						<div class="flex items-center gap-2">
 							<span class="inline-block w-2 h-2 rounded-full bg-green-400" />
-							<h3 class="font-semibold">Game Created</h3>
+							<h3 class="text-lg font-bold text-amber-200">Game Created</h3>
 						</div>
 
 						<div class="space-y-1">
-							<label class="block text-xs text-slate-500">Invite Link</label>
+							<label class="block text-xs text-slate-400">Invite Link</label>
 							<div class="flex gap-2">
-								<code class="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-blue-400 truncate">
+								<code class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-amber-200 truncate">
 									{{ inviteLink() }}
 								</code>
 								<button
-									class="px-3 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm font-medium transition-colors shrink-0"
+									class="btn-quiet shrink-0"
 									@click="copyLink"
 								>
 									{{ linkCopied ? "Copied!" : "Copy" }}
@@ -858,26 +838,26 @@ onUnmounted(stopPolling);
 						</div>
 					</div>
 
-					<div class="p-5 bg-slate-800 border border-slate-700 rounded-xl space-y-3">
+					<div class="panel p-5 space-y-3">
 						<div class="flex items-center justify-between">
 							<span class="text-sm font-medium text-slate-400">Players</span>
-							<span class="text-sm text-slate-500">{{ filledCount }} / {{ hostedPlayers.length }}</span>
+							<span class="text-sm text-slate-400">{{ filledCount }} / {{ hostedPlayers.length }}</span>
 						</div>
 						<ul class="space-y-2">
-							<li v-for="p in hostedPlayers" :key="p.id" class="flex items-center gap-3 px-3 py-2.5 bg-slate-900 rounded-lg">
+							<li v-for="p in hostedPlayers" :key="p.id" class="flex items-center gap-3 rounded-lg bg-slate-950 px-3 py-2">
 								<Mascot v-if="p.name" :animal="parkFor(p).mascot" :token="parkFor(p).hex" class="size-7 shrink-0" />
-								<span v-else class="w-2 h-2 rounded-full shrink-0 bg-slate-600" />
-								<span class="text-sm" :class="p.name ? 'text-white' : 'text-slate-600'">
+								<span v-else class="size-7 shrink-0 rounded-full border-2 border-dashed border-slate-600" />
+								<span class="text-sm" :class="p.name ? 'text-white' : 'text-slate-400'">
 									{{ p.name || "Waiting..." }}
 								</span>
 								<span v-if="p.name" class="text-xs text-slate-400">{{ parkFor(p).name }}</span>
-								<span v-if="p.id === 0" class="ml-auto text-xs text-slate-500">Host</span>
+								<span v-if="p.id === 0" class="ml-auto text-xs text-slate-400">Host</span>
 							</li>
 						</ul>
 					</div>
 
 					<button
-						class="w-full py-3 bg-green-600 hover:bg-green-500 rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn w-full py-3 text-base"
 						:disabled="!allSeatsFilled"
 						@click="startGame"
 					>
@@ -886,14 +866,14 @@ onUnmounted(stopPolling);
 
 					<div v-if="!allSeatsFilled" class="flex gap-2">
 						<button
-							class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-sm text-slate-400 hover:text-white font-medium transition-colors disabled:opacity-50"
+							class="btn-quiet flex-1 py-2.5"
 							:disabled="fillingBots"
 							@click="fillWithBots"
 						>
 							{{ fillingBots ? "Adding..." : "Fill with Bots" }}
 						</button>
 						<button
-							class="flex-1 py-2.5 bg-slate-800 hover:bg-red-900/40 border border-slate-700 hover:border-red-800 rounded-lg text-sm text-slate-400 hover:text-red-400 font-medium transition-colors"
+							class="btn-quiet flex-1 py-2.5 hover:border-red-800 hover:bg-red-900/40 hover:text-red-300"
 							@click="abandonHostedGame"
 						>
 							Abandon Game
@@ -911,18 +891,18 @@ onUnmounted(stopPolling);
 				class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
 				@click.self="closeJoinModal"
 			>
-				<div class="bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-4">
-					<h3 class="text-lg font-semibold text-white">Pick your park</h3>
+				<div class="panel p-6 shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-4">
+					<h3 class="text-lg font-bold text-amber-200">Pick your park</h3>
 					<ParkPicker v-model="joinModalColor" :parks="joinModalAvailableColors" />
 					<div class="flex gap-2 pt-2">
 						<button
-							class="flex-1 py-2.5 bg-green-600 hover:bg-green-500 rounded-lg font-medium text-white transition-colors"
+							class="btn flex-1 py-2.5"
 							@click="joinModalMatchID && joinGame(joinModalMatchID, joinModalColor)"
 						>
 							Join game
 						</button>
 						<button
-							class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 rounded-lg font-medium text-slate-300 transition-colors"
+							class="btn-quiet px-4 py-2.5"
 							@click="closeJoinModal"
 						>
 							Cancel
@@ -933,3 +913,30 @@ onUnmounted(stopPolling);
 		</Teleport>
 	</div>
 </template>
+
+<style scoped>
+/* The tear-off end of a ticket: a dashed line with a notch at each side. */
+.stub {
+	position: relative;
+	border-top: 2px dashed var(--color-slate-700);
+}
+.stub::before,
+.stub::after {
+	content: '';
+	position: absolute;
+	z-index: 1;
+	top: calc(-0.5rem - 1px);
+	width: 1rem;
+	height: 1rem;
+	border: 1px solid var(--color-slate-700);
+	border-radius: 50%;
+	background: var(--color-slate-950);
+	pointer-events: none;
+}
+.stub::before {
+	left: -0.55rem;
+}
+.stub::after {
+	right: -0.55rem;
+}
+</style>

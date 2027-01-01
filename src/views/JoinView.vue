@@ -5,6 +5,7 @@ import { saveSession, loadSession } from '@engine/client';
 import { freeColors } from '../components/parkColors';
 import { gameDef, PLAYER_COLORS, type PlayerColor } from '../logic/index';
 import { SERVER_URL } from '../config';
+import ParkEntrance from '../components/ParkEntrance.vue';
 import ParkPicker from '../components/ParkPicker.vue';
 import { useAuth, syncSessionToServer, fetchServerSessions } from '../composables/useAuth';
 
@@ -120,10 +121,12 @@ async function joinMatch() {
 </script>
 
 <template>
-	<div class="min-h-screen bg-slate-900 text-white flex items-center justify-center p-6">
-		<div class="w-full max-w-sm space-y-6">
-			<h1 class="text-2xl font-bold text-center">Join {{ gameDef.displayName }}</h1>
-			<p class="text-sm text-slate-400 text-center">Match: <code class="text-blue-400">{{ matchID }}</code></p>
+	<div class="min-h-screen bg-slate-950 text-slate-100">
+		<ParkEntrance :title="gameDef.displayName" />
+		<div class="p-4 pb-12">
+		<div class="panel mx-auto w-full max-w-sm space-y-5 p-6">
+			<h2 class="text-center text-xl font-bold text-amber-200">You're invited!</h2>
+			<p class="text-sm text-slate-400 text-center">Match: <code class="text-amber-200">{{ matchID }}</code></p>
 
 			<!-- Auth required -->
 			<template v-if="!isLoggedIn">
@@ -137,7 +140,7 @@ async function joinMatch() {
 							v-model="authName"
 							placeholder="Your display name"
 							maxlength="24"
-							class="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+							class="field"
 							@keyup.enter="handleAuth"
 						/>
 					</div>
@@ -148,7 +151,7 @@ async function joinMatch() {
 							type="password"
 							placeholder="4-8 characters"
 							maxlength="8"
-							class="w-full px-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+							class="field"
 							@keyup.enter="handleAuth"
 						/>
 					</div>
@@ -156,21 +159,21 @@ async function joinMatch() {
 					<p v-if="loginError" class="text-sm text-red-400 text-center">{{ loginError }}</p>
 
 					<button
-						class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold transition-colors disabled:opacity-50"
+						class="btn w-full py-3 text-base"
 						:disabled="authLoading || !authName.trim() || authPin.length < 4"
 						@click="handleAuth"
 					>
 						{{ authLoading ? 'Please wait...' : (authMode === 'login' ? 'Sign In' : 'Create Account') }}
 					</button>
 
-					<p class="text-center text-sm text-slate-500">
+					<p class="text-center text-sm text-slate-400">
 						<template v-if="authMode === 'login'">
 							Don't have an account?
-							<button class="text-blue-400 hover:text-blue-300 font-medium" @click="authMode = 'register'; loginError = ''">Create one</button>
+							<button class="text-link" @click="authMode = 'register'; loginError = ''">Create one</button>
 						</template>
 						<template v-else>
 							Already have an account?
-							<button class="text-blue-400 hover:text-blue-300 font-medium" @click="authMode = 'login'; loginError = ''">Sign in</button>
+							<button class="text-link" @click="authMode = 'login'; loginError = ''">Sign in</button>
 						</template>
 					</p>
 				</div>
@@ -193,7 +196,7 @@ async function joinMatch() {
 				</div>
 
 				<button
-					class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold transition-colors"
+					class="btn w-full py-3 text-base"
 					@click="joinMatch"
 				>
 					Join Game
@@ -203,10 +206,11 @@ async function joinMatch() {
 			<p v-if="errorMsg" class="text-sm text-red-400 text-center">{{ errorMsg }}</p>
 
 			<div class="text-center">
-				<router-link to="/" class="text-sm text-slate-500 hover:text-slate-300 transition-colors">
+				<router-link to="/" class="text-sm text-slate-400 hover:text-slate-300 transition-colors">
 					&larr; Back to lobby
 				</router-link>
 			</div>
+		</div>
 		</div>
 	</div>
 </template>
