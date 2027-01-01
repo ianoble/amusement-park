@@ -64,6 +64,7 @@ const swap = computed(() => ({ give: give.value.map((i): GuestType => line.value
 				v-for="(j, i) in jobs"
 				:id="j.id"
 				:key="i"
+				:data-guide="`job-${j.id}`"
 				:name="j.name"
 				:weeks="j.weeks"
 				:text="j.text"
@@ -76,7 +77,7 @@ const swap = computed(() => ({ give: give.value.map((i): GuestType => line.value
 				@choose="start(j.id, i)"
 			/>
 		</div>
-		<div v-if="chosen" class="rounded-lg border border-amber-300 bg-slate-950 p-2 text-sm">
+		<div v-if="chosen" data-guide="job-choice" class="rounded-lg border border-amber-300 bg-slate-950 p-2 text-sm">
 			<p class="mb-1 font-semibold">{{ chosen.name }}: {{ chosen.id === 'balloons' ? 'swap guests' : chosen.id === 'radio' ? 'pick a guest' : 'pick a ride' }}</p>
 			<div v-if="chosen.id === 'late' || chosen.id === 'paint'" class="flex flex-wrap gap-1">
 				<button v-for="r in rides(chosen.id)" :key="r.uid" type="button" class="btn-quiet text-xs" @click="act(chosen!.id, r.uid)">{{ r.ride }}{{ chosen.id === 'late' ? ` ($${jobCash(p, 'late', r.uid)})` : '' }}</button>

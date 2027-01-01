@@ -33,11 +33,13 @@ import Headliners from '../components/Headliners.vue';
 import OpeningPanel from '../components/OpeningPanel.vue';
 import GameOverPanel from '../components/GameOverPanel.vue';
 import ParkLog from '../components/ParkLog.vue';
+import type { LocalGame } from '../tutorial/localGame';
 
-const props = defineProps<{ matchID: string; playerID: string }>();
-const { isConnected, reconnecting, connect, disconnect, state, move } = useGame<ParkState>();
-const { nameOf, seats } = useMatchPlayers(toRef(props, 'matchID'));
-useBotPlayers(toRef(props, 'matchID'), toRef(props, 'playerID'));
+/** The tutorial passes in its own `local` game, and the squares where the piece in hand has to go. */
+const props = defineProps<{ matchID: string; playerID: string; local?: LocalGame; target?: Cell[] }>();
+const { isConnected, reconnecting, connect, disconnect, state, move } = props.local ?? useGame<ParkState>();
+const { nameOf, seats } = props.local ?? useMatchPlayers(toRef(props, 'matchID'));
+if (!props.local) useBotPlayers(toRef(props, 'matchID'), toRef(props, 'playerID'));
 const { requestPermission, permission, supported } = useTurnNotifications({ displayName: gameDef.displayName, body: "It's your turn in Turnstile." });
 
 const loaded = computed(() => !!state.value?.players && props.playerID in state.value.players);
@@ -209,7 +211,13 @@ const warnings = computed(() => (verdict.value === true && mode.value?.kind === 
 
 function pick(r: number, c: number) {
 	if (!mode.value) return;
-	if (shape.value) pinned.value = [r, c];
+	if (shape.value && props.target) {
+		// Anywhere on the marked squares will do.
+		const rows = props.target.map((x) => x[0]);
+		const cols = props.target.map((x) => x[1]);
+		const [top, left] = [Math.min(...rows), Math.min(...cols)];
+		if (r >= top && r <= Math.max(...rows) && c >= left && c <= Math.max(...cols)) pinned.value = [top, left];
+	} else if (shape.value) pinned.value = [r, c];
 	else if (mode.value) {
 		const demolishing = mode.value.kind === 'demolish';
 		const rideAt = (cell: Cell) => [...me.value.rides, ...me.value.pathPieces].find((o) => o.cells.some((x) => cellKey(...x) === cellKey(...cell)));
@@ -269,6 +277,8 @@ function downloadLog() {
 	URL.revokeObjectURL(url);
 }
 
+defineExpose({ mode, rotation, pinned, cancel });
+
 onMounted(() => {
 	const session = loadSession(gameDef.id, props.matchID);
 	connect(gameDef.id, props.matchID, props.playerID, session?.playerID === props.playerID ? session.credentials : undefined);
@@ -287,10 +297,10 @@ onUnmounted(() => {
 			<span v-if="loaded" class="text-sm whitespace-nowrap text-slate-400 max-lg:flex-1">{{ ['play', 'auction'].includes(G.stage) ? `${season(G)}, season ${G.quarter} of ${SEASONS.length}` : G.stage === 'setup' ? 'Setup' : 'Grand Opening' }}</span>
 			<div class="flex min-h-10 flex-1 items-center justify-center gap-3 rounded-lg border px-3" :class="[loaded && !outdated && 'max-lg:hidden', myMove ? 'border-emerald-500 bg-emerald-950 font-semibold text-emerald-200' : 'border-slate-700 bg-slate-900 text-slate-300']">
 				<p role="status">{{ prompt }}</p>
-				<button v-if="second" type="button" class="btn shrink-0" @click="move('pass')">End turn</button>
+				<button v-if="second" type="button" class="btn shrink-0" data-guide="end-turn" @click="move('pass')">End turn</button>
 			</div>
-			<button v-if="supported && permission !== 'granted' && loaded" type="button" class="btn-quiet" @click="requestPermission">Notify me<span class="max-lg:hidden"> on my turn</span></button>
-			<router-link to="/" class="text-sm text-slate-400 hover:text-slate-200">Lobby</router-link>
+			<button v-if="!local && supported && permission !== 'granted' && loaded" type="button" class="btn-quiet" @click="requestPermission">Notify me<span class="max-lg:hidden"> on my turn</span></button>
+			<router-link to="/" class="text-sm text-slate-400 hover:text-slate-200" data-leave>Lobby</router-link>
 		</header>
 
 		<div v-if="!loaded" class="flex min-h-[60vh] items-center justify-center text-slate-400">{{ status }}</div>
@@ -306,14 +316,14 @@ onUnmounted(() => {
 			<div class="flex flex-col gap-4 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:items-start xl:grid-cols-[17rem_minmax(0,1fr)_24rem]" :class="G.stage === 'play' && 'min-[106rem]:grid-cols-[18rem_minmax(0,1fr)_25rem_21rem]'">
 			<!-- Always in view on a wide screen. On a phone these belong to the tabs. -->
 			<aside class="max-lg:contents lg:sticky lg:top-[4.5rem] lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:max-h-[calc(100vh-5.5rem)] lg:space-y-3 lg:overflow-y-auto" aria-label="At a glance">
-				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:hidden">
+				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:hidden" data-guide="glance">
 					<h2 class="mb-2 flex items-center gap-2 text-lg leading-none font-bold" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-9 shrink-0" />{{ parkOf(playerID).name }}</h2>
 					<dl class="grid grid-cols-3 gap-2 text-center">
 						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Cash</dt><dd class="text-xl font-bold text-emerald-300 tabular-nums">{{ choosingMaps ? '–' : `$${me.cash}` }}</dd></div>
 						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Rating</dt><dd class="text-xl font-bold text-amber-300 tabular-nums">{{ me.rating }}</dd></div>
 						<div class="rounded-lg bg-slate-800 py-1.5"><dt class="text-xs text-slate-400">Seats</dt><dd class="text-xl font-bold tabular-nums">{{ openSeats(me) }}</dd></div>
 					</dl>
-					<p v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="mt-2 flex justify-between text-sm text-slate-300">Next preview day <strong class="text-emerald-300">${{ preview }}</strong></p>
+					<p v-if="['play', 'auction'].includes(G.stage) && !isWinter(G)" class="mt-2 flex justify-between text-sm text-slate-300" data-guide="preview">Next preview day <strong class="text-emerald-300">${{ preview }}</strong></p>
 					<div v-if="G.stage !== 'over'" class="mt-2 text-sm text-slate-300">
 						<p class="flex justify-between">Guests in line <strong>{{ countGuests(me.line) }}/{{ CONFIG.lineLimit }}</strong></p>
 						<GuestDots class="mt-1" :guests="listGuests(me.line)" />
@@ -324,12 +334,12 @@ onUnmounted(() => {
 				<ShowsPanel :class="on('info')" :G="G" :name-of="nameOf" :park-of="parkOf" />
 			</aside>
 
-			<Tracks class="lg:col-start-2 lg:col-end-4 lg:row-start-1" :class="[on('rivals'), G.stage === 'play' && 'min-[106rem]:col-end-5']" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
+			<Tracks data-guide="calendar" class="lg:col-start-2 lg:col-end-4 lg:row-start-1" :class="[on('rivals'), G.stage === 'play' && 'min-[106rem]:col-end-5']" :G="G" :name-of="nameOf" :park-of="parkOf" :acting="acting" />
 
 			<!-- During an auction on a wide screen, the park sits beside the bidding and stays in view. -->
 			<div class="max-lg:contents lg:col-start-2 lg:row-start-2 lg:min-w-0 lg:space-y-4" :class="G.stage === 'auction' && 'min-[106rem]:grid min-[106rem]:grid-cols-2 min-[106rem]:items-start min-[106rem]:gap-4 min-[106rem]:space-y-0'">
 
-			<VisionPanel :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<VisionPanel data-guide="vision" :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
 			<section v-else-if="G.stage === 'play' && myMove && me.carry" :class="on('park')" class="space-y-3 rounded-lg border border-amber-600/60 bg-slate-900 p-4">
 				<h2 class="text-lg font-bold text-amber-200">Finish your {{ carried?.ride }}</h2>
@@ -357,7 +367,7 @@ onUnmounted(() => {
 			<AuctionPanel :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<OpeningPanel :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 
-				<section class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="[on('park'), G.stage === 'auction' && 'min-[106rem]:sticky min-[106rem]:top-[4.5rem]']">
+				<section data-guide="park" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="[on('park'), G.stage === 'auction' && 'min-[106rem]:sticky min-[106rem]:top-[4.5rem]']">
 					<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 lg:hidden">
 						<h2 class="flex items-center gap-1.5 leading-none font-bold lg:hidden" :style="{ color: colorOf(playerID) }"><Mascot :animal="parkOf(playerID).mascot" :token="colorOf(playerID)" class="size-7" />{{ parkOf(playerID).name }}</h2>
 						<span v-if="G.stage === 'play'" class="text-sm lg:hidden">Week <strong>{{ me.week }}</strong></span>
@@ -373,10 +383,10 @@ onUnmounted(() => {
 					</div>
 
 					<!-- Below the park on phones, so it can grow without moving the park. -->
-					<div v-if="mode" class="sticky top-[4.5rem] z-10 mb-2 flex min-h-12 max-lg:top-auto max-lg:bottom-24 max-lg:order-last max-lg:mt-2 max-lg:mb-0 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
+					<div v-if="mode" data-guide="placing" class="sticky top-[4.5rem] z-10 mb-2 flex min-h-12 max-lg:top-auto max-lg:bottom-24 max-lg:order-last max-lg:mt-2 max-lg:mb-0 flex-wrap items-center gap-2 rounded-lg bg-slate-800 p-2 shadow-lg">
 						<template v-if="mode.kind === 'ride' || mode.kind === 'piece'">
 							<strong class="text-sm">{{ mode.kind === 'ride' ? mode.ride : `${mode.piece} path` }}</strong>
-							<button type="button" class="btn-quiet" @click="rotation = (rotation + 1) % 4">Rotate<span class="max-lg:hidden"> (R)</span></button>
+							<button type="button" class="btn-quiet" data-guide="rotate" @click="rotation = (rotation + 1) % 4">Rotate<span class="max-lg:hidden"> (R)</span></button>
 							<button type="button" class="btn-quiet" @click="flipped = !flipped">Flip<span class="max-lg:hidden"> (F)</span></button>
 							<span v-if="overtimeLimit > 0" class="flex items-center gap-1 text-sm">
 								Overtime
@@ -387,7 +397,7 @@ onUnmounted(() => {
 						</template>
 						<strong v-else-if="mode.kind === 'demolish'" class="text-sm">Demolish</strong>
 						<strong v-else class="text-sm">Loose squares: {{ pathCells.length }} of {{ CONFIG.loosePerAction }}</strong>
-						<button type="button" class="btn" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
+						<button type="button" class="btn" data-guide="confirm" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
 						<p class="w-full text-sm" :class="pending && verdict !== true && (shape || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
 							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares.` : mode.kind === 'demolish' ? `Click one stall, piece of scenery or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
@@ -400,6 +410,8 @@ onUnmounted(() => {
 					<p v-if="G.stage !== 'setup' && mapOf(me).text" class="mb-2 text-xs text-slate-300" :class="mode && 'max-lg:hidden'"><strong class="text-sky-200">{{ me.map }}.</strong> {{ mapOf(me).text }}</p>
 					<ParkGrid
 						v-if="!choosingMaps"
+						data-guide="grid"
+						:target="target"
 						class="mx-auto w-full max-w-[min(100%,max(24rem,calc((100vh-14rem)*0.95)))]"
 						label="Your park"
 						:player="me"
@@ -415,7 +427,7 @@ onUnmounted(() => {
 			</div>
 
 			<!-- Under the park, and under the actions too when they sit beside it. -->
-			<NextAuction v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" class="lg:col-start-2 lg:row-start-3" :class="[on('info'), G.stage === 'play' && 'min-[106rem]:col-end-4']" :G="G" :wide="G.stage === 'play'" />
+			<NextAuction data-guide="auction" v-if="(G.stage === 'play' || G.stage === 'setup') && G.lots.length" class="lg:col-start-2 lg:row-start-3" :class="[on('info'), G.stage === 'play' && 'min-[106rem]:col-end-4']" :G="G" :wide="G.stage === 'play'" />
 
 				<!-- Two columns when there's room: what you can do, then what's for sale and the news. -->
 				<div class="max-lg:contents lg:col-start-3 lg:row-span-2 lg:row-start-2 lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:contents min-[106rem]:space-y-0'">
@@ -430,7 +442,7 @@ onUnmounted(() => {
 								<strong class="mr-2 lg:block">Lay paths</strong>
 								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares</span></span>
 								<div class="mt-1 grid grid-cols-4 gap-2">
-									<button v-for="(x, i) in G.pathShop" :key="i" type="button" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
+									<button v-for="(x, i) in G.pathShop" :key="i" type="button" :data-guide="`piece-${x}`" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
 									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'path' })">Loose squares</button>
 								</div>
 							</div>
@@ -457,7 +469,7 @@ onUnmounted(() => {
 								<span v-if="isWinter(G)" class="text-xs text-slate-400">Not in winter</span>
 								<template v-else>
 									<span class="text-xs text-slate-400">{{ CONFIG.advertiseWeeks }} wk<span class="max-lg:hidden">. Pick a guest from the town, and draw 1 from the bag</span></span>
-									<div class="mt-1 flex flex-wrap gap-1">
+									<div class="mt-1 flex w-fit flex-wrap gap-1" data-guide="advertise">
 										<button v-for="(t, i) in G.town" :key="i" type="button" class="rounded-lg border border-slate-600 p-1 hover:border-white disabled:opacity-40" :aria-label="`Advertise for ${t}`" :disabled="checkMove(G, playerID, 'advertise', [t]) !== true" @click="move('advertise', t)"><GuestDots :guests="[t]" :size="26" /></button>
 									</div>
 								</template>
@@ -482,6 +494,7 @@ onUnmounted(() => {
 							<button
 								v-for="r in [...NEW_RIDES.filter((x) => onSale(G!, x.name)), ...STALLS]"
 								:key="r.name"
+								:data-guide="`ride-${r.name}`"
 								type="button"
 								class="ride-row"
 								:class="mode?.kind === 'ride' && mode.ride === r.name && 'ring-2 ring-amber-300'"

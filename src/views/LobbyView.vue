@@ -9,6 +9,7 @@ import Mascot from "../components/Mascot.vue";
 import ParkPicker from "../components/ParkPicker.vue";
 import { freeColors, parkColors } from "../components/parkColors";
 import { PARKS } from "../components/theme";
+import { useComputer } from "../composables/useComputer";
 import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchServerSessions } from "../composables/useAuth";
 
 const parkFor = (p: MatchPlayer) => PARKS[parkColors(hostedPlayers.value)[p.id]];
@@ -16,6 +17,8 @@ const parkFor = (p: MatchPlayer) => PARKS[parkColors(hostedPlayers.value)[p.id]]
 const POLL_INTERVAL = 3000;
 
 const router = useRouter();
+/** The tutorial needs a big screen and a mouse. */
+const onComputer = useComputer();
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -554,6 +557,7 @@ onUnmounted(stopPolling);
 						<p class="mt-2 text-slate-400">{{ gameDef.description }}</p>
 					</div>
 					<div class="flex items-center gap-3 shrink-0">
+					<router-link v-if="onComputer" to="/learn" class="btn">Learn to play</router-link>
 					<template v-if="isLoggedIn">
 						<span class="text-sm text-slate-400">Signed in as <strong class="text-white">{{ playerName }}</strong></span>
 						<button

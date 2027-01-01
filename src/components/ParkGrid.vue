@@ -7,7 +7,7 @@ import { labelSpot, markerSpot, RING, rideTag, statText, type Stat } from './rid
 import { TYPE_HEX } from './theme';
 
 /** One player's park. With `interactive`, squares report hover and clicks for placement. */
-const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; label: string }>();
+const props = defineProps<{ player: PlayerState; interactive?: boolean; ghost?: Cell[]; ghostOk?: boolean; ghostColor?: string; /** Squares to point out. */ target?: Cell[]; label: string }>();
 const emit = defineEmits<{ hover: [r: number, c: number]; pick: [r: number, c: number] }>();
 
 const { gridRows: ROWS, gridCols: COLS } = CONFIG;
@@ -173,6 +173,8 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 			<path :d="outline(ghost)" :stroke="ghostOk ? '#fff' : '#fca5a5'" stroke-width="0.09" stroke-linecap="square" fill="none" />
 		</g>
 
+		<path v-if="target" :d="outline(target)" class="target" stroke="#fde047" stroke-width="0.14" stroke-linecap="round" fill="none" pointer-events="none" />
+
 		<g v-for="(g, i) in gates" :key="`gate${i}`">
 			<rect v-for="[r, c] in g.cells" :key="`${r},${c}`" :x="g.front ? c : COLS" :y="g.front ? ROWS : r" :width="g.front ? 1 : 0.14" :height="g.front ? 0.14 : 1" fill="#fde68a" />
 			<text :transform="`translate(${g.x} ${g.y})${g.front ? '' : ' rotate(90)'}`" :y="g.front ? 0 : 0.1" text-anchor="middle" font-size="0.34" font-weight="700" fill="#fde68a">GATE</text>
@@ -183,3 +185,19 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 		</template>
 	</svg>
 </template>
+
+<style scoped>
+.target {
+	filter: drop-shadow(0 0 0.15px #fde047);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.target {
+		animation: glow 1.1s ease-in-out infinite alternate;
+	}
+}
+@keyframes glow {
+	to {
+		opacity: 0.35;
+	}
+}
+</style>
