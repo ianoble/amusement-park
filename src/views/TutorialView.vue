@@ -9,7 +9,7 @@ import type { ParkState } from '../logic/types';
 import GameView from './GameView.vue';
 
 /** Learn to play: the real game screen against a scripted rival, with a guide who lights up one thing at a time. */
-const RIVAL_DELAY_MS = 1600;
+const RIVAL_DELAY_MS = 2200;
 const GAP = 14;
 
 const onComputer = useComputer();
@@ -40,12 +40,13 @@ const local: LocalGame = {
 
 /** The rival has finished the moves this step shows. */
 const watched = ref(false);
+/** The game as it was when the step began, so the text doesn't change while it's being read. */
+const started = shallowRef(G.value);
 const logFrom = ref(0);
 const news = computed(() => (step.value.rival ? G.value.log.slice(logFrom.value).filter((l) => l.seat === RIVAL) : []));
-const title = computed(() => (step.value.rival && watched.value ? step.value.rival.title : step.value.title));
 const text = computed(() => {
-	const t = step.value.rival && watched.value ? step.value.rival.text : step.value.text;
-	return typeof t === 'string' ? t : t(G.value);
+	const t = step.value.text;
+	return typeof t === 'string' ? t : t(started.value);
 });
 const last = computed(() => at.value === CHAPTER_1.length - 1);
 const canNext = computed(() => !step.value.act && (!step.value.rival || watched.value));
@@ -56,17 +57,15 @@ function enter(i: number) {
 	at.value = i;
 	marks[i] = game.moves();
 	watched.value = false;
+	started.value = G.value;
 	logFrom.value = G.value.log.length;
 	scrolled = false;
-	const moves = [...(step.value.rival?.moves ?? [])];
+	const moves = [...(step.value.rival ?? [])];
 	const playNext = () => {
-		const m = moves.shift();
-		if (!m) {
-			watched.value = true;
-			return;
-		}
+		const m = moves.shift()!;
 		game.play(...m);
-		timer = setTimeout(playNext, RIVAL_DELAY_MS);
+		if (moves.length) timer = setTimeout(playNext, RIVAL_DELAY_MS);
+		else watched.value = true;
 	};
 	if (moves.length) timer = setTimeout(playNext, RIVAL_DELAY_MS);
 }
@@ -202,7 +201,7 @@ onUnmounted(() => {
 			<div class="flex gap-3">
 				<Mascot animal="bear" :token="PARKS.brown.hex" class="size-14 shrink-0" />
 				<div role="status" class="min-w-0">
-					<h2 class="leading-tight font-bold">{{ title }}</h2>
+					<h2 class="leading-tight font-bold">{{ step.title }}</h2>
 					<p class="mt-1 text-sm leading-snug">{{ text }}</p>
 					<div v-if="news.length" class="mt-2 text-sm text-purple-900">
 						<h3 class="font-semibold">Moonhop Park</h3>

@@ -31,11 +31,11 @@ it('plays the whole tutorial, and what the guide says is true', () => {
 		}
 		if (s.rival) {
 			expect(game.actor()).toBe(RIVAL);
-			for (const m of s.rival.moves) expect(game.play(...m), String(m[1])).toBe(true);
+			for (const m of s.rival) expect(game.play(...m), String(m[1])).toBe(true);
 			expect(game.actor()).toBe(YOU);
 			expect(rival().rides[0].open).toBe(true);
-			expect(s.rival.text(G())).toContain("They're on week 5 now, and you're back on week 3");
 		}
+		if (i === named('Your turn again')) expect(say).toContain("They're on week 5 now, and you're back on week 3");
 		if (i === named('Bring in some guests')) expect(rival().week).toBeLessThan(me().week);
 		if (i === named('Preview day')) expect(say).toMatch(/earn \$[1-9]/);
 	});
@@ -47,7 +47,7 @@ it('plays the whole tutorial, and what the guide says is true', () => {
 	const moves = game.moves();
 	game.rewind(marks[named('Lay a path')]);
 	expect(me().paths).toHaveLength(0);
-	for (const s of CHAPTER_1.slice(named('Lay a path'))) for (const m of [...(s.play ? [s.play] : []), ...(s.rival?.moves ?? [])]) expect(game.play(...m)).toBe(true);
+	for (const s of CHAPTER_1.slice(named('Lay a path'))) for (const m of [...(s.play ? [s.play] : []), ...(s.rival ?? [])]) expect(game.play(...m)).toBe(true);
 	expect(game.moves()).toBe(moves);
 	expect(JSON.stringify(me())).toBe(before);
 });

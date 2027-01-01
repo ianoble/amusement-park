@@ -28,8 +28,8 @@ export interface Step {
 	/** In the middle of placing something, so Back skips it. */
 	mid?: boolean;
 	rotate?: boolean;
-	/** The rival's moves, played while the player watches, and what to say afterwards. */
-	rival?: { moves: Play[]; title: string; text: (G: ParkState) => string };
+	/** The rival's moves, played while the player watches. The Next button comes after the last one. */
+	rival?: Play[];
 }
 
 const guide = (name: string) => `[data-guide="${name}"]`;
@@ -88,15 +88,16 @@ export const CHAPTER_1: Step[] = [
 		title: 'Who goes next?',
 		text: (G) => `Whoever is furthest back on the calendar. You're on week ${me(G).week}, so Moonhop Park gets to catch up. Watch the rabbit.`,
 		target: guide('calendar'),
-		rival: {
-			moves: [
-				[RIVAL, 'build', 'Kiddie Coaster', { row: 7, col: 3, rotation: 0, flipped: false }, 0],
-				[RIVAL, 'layPiece', 'Bend', { row: 8, col: 3, rotation: 2, flipped: true }],
-				[RIVAL, 'seasonJob', 'trip', null],
-			],
-			title: 'Your turn again',
-			text: (G) => `They're on week ${G.players[RIVAL].week} now, and you're back on week ${me(G).week}. You keep taking turns until you pass them. Big builds are great, but they let your rivals do more.`,
-		},
+		rival: [
+			[RIVAL, 'build', 'Kiddie Coaster', { row: 7, col: 3, rotation: 0, flipped: false }, 0],
+			[RIVAL, 'layPiece', 'Bend', { row: 8, col: 3, rotation: 2, flipped: true }],
+			[RIVAL, 'seasonJob', 'trip', null],
+		],
+	},
+	{
+		title: 'Your turn again',
+		text: (G) => `They're on week ${G.players[RIVAL].week} now, and you're back on week ${me(G).week}. You keep taking turns until you pass them. Big builds are great, but they let your rivals do more.`,
+		target: guide('calendar'),
 	},
 	{
 		title: 'Do a job',
