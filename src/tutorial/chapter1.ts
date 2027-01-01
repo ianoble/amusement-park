@@ -116,7 +116,7 @@ export const CHAPTER_1: Step[] = [
 		done: (G) => G.acted?.action === 'advertise',
 	},
 	{ title: 'End your turn', text: "You've passed Moonhop Park, so they go next. You could do 1 more action of a different kind first, but let's stop here.", target: guide('end-turn'), act: true, play: [YOU, 'pass'], done: (G) => !G.acted },
-	{ title: 'Preview day', text: (G) => `When everyone reaches week ${CONFIG.quarterLength}, spring ends and your guests try out your rides. You'd earn $${previewDay(me(G)).total} right now.`, target: guide('preview') },
+	{ title: 'Preview day', text: (G) => `When everyone reaches week ${CONFIG.quarterLength}, spring ends and your guests try out your rides. Right now you'd earn $${previewDay(me(G)).total}: $${RIDES.Teacups.income} from the Teacups, plus $${previewDay(me(G)).total - RIDES.Teacups.income} because a Family guest is on a Family ride.`, target: guide('preview') },
 	{ title: 'Then comes the auction', text: 'After spring, summer and autumn, you bid against each other for used rides like these. They come in odd shapes, but they can be real bargains.', target: guide('auction') },
 	{ title: "You've got the basics!", text: 'Build rides, connect them to the gate and fill your line with guests. After winter, the gates open, your guests take their seats, and the highest rating wins. Have fun!' },
 ];

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { CONFIG } from '../data/gameConfig';
+import { previewDay } from '../logic/guests';
 import type { Cell } from '../logic/types';
 import { CHAPTER_1, type Placing } from './chapter1';
 import { createLocalGame, RIVAL, YOU } from './localGame';
@@ -37,7 +38,10 @@ it('plays the whole tutorial, and what the guide says is true', () => {
 		}
 		if (i === named('Your turn again')) expect(say).toContain("They're on week 5 now, and you're back on week 3");
 		if (i === named('Bring in some guests')) expect(rival().week).toBeLessThan(me().week);
-		if (i === named('Preview day')) expect(say).toMatch(/earn \$[1-9]/);
+		if (i === named('Preview day')) {
+			expect(say).toContain('earn $3: $2 from the Teacups, plus $1 because a Family guest');
+			expect(previewDay(me()).rides).toMatchObject([{ ride: 'Teacups', guests: ['Family'], paid: 3 }]);
+		}
 	});
 	expect(game.actor()).toBe(RIVAL);
 	expect(me().week).toBeLessThan(CONFIG.quarterLength);
