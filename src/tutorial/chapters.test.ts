@@ -101,10 +101,11 @@ const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
 		expect(say).toContain('2 weeks left');
 	},
 	'Morning: your guests ride': (G) => expect([countGuests(me(G).line), openSeats(me(G)), me(G).rehearsal]).toEqual([9, 8, 2]),
+	'No seat? They wait': (_, say) => expect(say).toContain('9 guests, 8 seats: 1 guest has to miss the morning'),
 	'What a morning!': (_, say) => expect(say).toContain('scored 18 rating. You met your secret vision'),
 	'Afternoon: walk-ins': (_, say) => expect(say).toContain('You got 3, worth 4 rating each'),
 	'One got away': (G, say) => {
-		expect(say).toContain('gave them 2 rating');
+		expect(say).toContain("That's 2 rating for Moonhop Park");
 		expect(me(G).score!.wanderers).toBe(0);
 	},
 	'Split your money': (G) => {

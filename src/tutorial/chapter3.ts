@@ -121,6 +121,11 @@ export const CHAPTER_3: Chapter = {
 			target: guide('morning'),
 		},
 		{
+			title: 'No seat? They wait',
+			text: (G) => `${countGuests(me(G).line)} guests, ${openSeats(me(G))} seats: ${countGuests(me(G).line) - openSeats(me(G))} guest has to miss the morning. You choose who. They score nothing and stay in your line. At the end of the afternoon they give up and go to a rival with an empty seat, who gets ${points(CONFIG.wandererRating)}. If no rival has one, they go home.`,
+			target: guide('morning'),
+		},
+		{
 			title: 'Fill every seat',
 			text: `Pick a color, then click empty seats. Or click Suggest seats and let the game do it. When all ${SEATS} are full, click Seat these guests.`,
 			target: guide('morning'),
@@ -142,7 +147,7 @@ export const CHAPTER_3: Chapter = {
 		},
 		{
 			title: 'One got away',
-			text: (G) => `You had ${SEATS + 1} guests and ${SEATS} seats, so 1 never got a ride. They went to Moonhop Park, which gave them ${points(other(G).score!.wanderers)}. It pays to have a seat for everyone!`,
+			text: (G) => `Remember the guest who missed the morning? They got tired of waiting in your line and left for an empty seat at Moonhop Park. That's ${points(other(G).score!.wanderers)} for Moonhop Park. It pays to have a seat for everyone!`,
 			target: guide('day'),
 		},
 		{
