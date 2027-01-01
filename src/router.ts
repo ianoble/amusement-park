@@ -9,7 +9,7 @@ export const router = createRouter({
 	routes: [
 		{ path: '/', component: LobbyView },
 		{ path: '/join/:matchID', component: JoinView, props: true },
-		{ path: '/learn', component: TutorialView },
+		{ path: '/learn/:chapter(\\d+)?', component: TutorialView, props: true },
 		{ path: '/game/:matchID/:playerID', component: GameView, props: true },
 	],
 });

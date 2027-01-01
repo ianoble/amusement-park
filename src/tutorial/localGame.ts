@@ -60,7 +60,7 @@ function stack(G: ParkState) {
 	G.jobDeck = [...jobs, ...nextJobs];
 
 	const rides = [...G.usedDeck, ...G.lots.map((l) => l.ride)];
-	G.lots = pull(rides, ['Pirate Ship', 'Swan Boats', 'Antique Carousel', 'Miniature Railway']).map((ride, i) => ({ ride, hot: i === 2, status: 'open' }));
+	G.lots = pull(rides, ['Pirate Ship', 'Swan Boats', 'Antique Carousel', 'Miniature Railway']).map((ride, i) => ({ ride, hot: i === 3, status: 'open' }));
 	G.usedDeck = rides;
 	G.shows = ['Stunt Show', 'Character Parade', 'Fireworks'];
 	G.log = [{ seat: null, text: `Grand Opening shows: ${G.shows.join(', ')}.` }, { seat: null, text: `Next auction: ${G.lots.map((l) => l.ride).join(', ')}.` }];
@@ -76,12 +76,24 @@ export function createLocalGame() {
 	const full = () => client.getState()!.G as unknown as ParkState;
 	const sync = () => (state.value = stripSecrets(full(), YOU) as ParkState);
 
+	/** Deal the Scrap Dealer's cards in a fixed order too, once there are any. They're used from the front. */
+	function stackDealer(G: ParkState) {
+		const cards = [...G.dealerDeck];
+		const first = pull(cards, [0, 3, 1, 2, 0]);
+		G.dealerDeck = [...first, ...cards];
+	}
+
 	/** Make a move. Returns true, or why it isn't allowed. */
 	function play(...[seat, name, ...args]: Play): true | string {
 		const ok = checkMove(full(), seat, name, args);
 		if (ok !== true) return ok;
 		client.updatePlayerID(seat);
+		const auction = full().stage === 'auction';
 		(client.moves[name] as (...a: unknown[]) => void)(...args);
+		if (!auction && full().stage === 'auction') {
+			client.updatePlayerID(actors(full())[0]);
+			(client.moves.arrange as (fn: (G: ParkState) => void) => void)(stackDealer);
+		}
 		history.push([seat, name, ...args]);
 		sync();
 		return true;
@@ -100,6 +112,7 @@ export function createLocalGame() {
 					stack(G);
 					return G;
 				},
+				moves: { ...gameDef.game.moves, arrange: ({ G }: { G: ParkState }, fn: (G: ParkState) => void) => fn(G) },
 				// Secrets are stripped here instead, so the script can see the whole game.
 				playerView: undefined,
 			},

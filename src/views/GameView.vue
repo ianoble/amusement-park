@@ -364,7 +364,7 @@ onUnmounted(() => {
 				<h2 class="mb-1 text-sm font-semibold text-slate-300">The day so far</h2>
 				<OpeningScores :G="G" :order="Object.keys(G.players)" :name-of="nameOf" :color-of="colorOf" />
 			</section>
-			<AuctionPanel :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
+			<AuctionPanel data-guide="auction-now" :class="on('park')" v-if="G.stage === 'auction' && G.auction" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<OpeningPanel :class="on('park')" v-if="G.stage === 'opening'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 
 				<section data-guide="park" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:flex max-lg:flex-col max-lg:p-2" :class="[on('park'), G.stage === 'auction' && 'min-[106rem]:sticky min-[106rem]:top-[4.5rem]']">
@@ -474,14 +474,14 @@ onUnmounted(() => {
 									</div>
 								</template>
 							</div>
-							<button type="button" class="btn-quiet col-span-3 text-left" @click="move('rest')">
+							<button type="button" class="btn-quiet col-span-3 text-left" data-guide="rest" @click="move('rest')">
 								<strong class="block">Rest until week {{ quarterLine(G) }}</strong><span class="text-xs text-slate-400">{{ isWinter(G) ? `Dress Rehearsal: gives ${rehearsalRating(me, quarterLine(G) - me.week)} rating` : `Earns $${(quarterLine(G) - me.week) * CONFIG.restCash}` }}</span>
 							</button>
 						</div>
 						<div v-if="me.held.length" :class="on('park', 'build')">
 							<h3 class="mb-1 text-xs font-semibold text-amber-200">Won rides to place</h3>
 							<p class="mb-1 text-xs text-slate-400">On empty land, or over 1 of your rides to replace it.</p>
-							<button v-for="(r, i) in me.held" :key="i" type="button" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn || used('build')" @click="start({ kind: 'ride', ride: r, held: true })">
+							<button v-for="(r, i) in me.held" :key="i" type="button" :data-guide="`held-${r}`" class="ride-row" :class="mode?.kind === 'ride' && mode.ride === r && 'ring-2 ring-amber-300'" :disabled="!myTurn || used('build')" @click="start({ kind: 'ride', ride: r, held: true })">
 								<span class="flex w-14 shrink-0 justify-center"><RideShape :ride="r" :cell="6" /></span><RideStats :ride="r" />
 							</button>
 						</div>
@@ -489,7 +489,7 @@ onUnmounted(() => {
 
 				</div>
 				<div class="max-lg:contents lg:space-y-4" :class="G.stage === 'play' && 'min-[106rem]:col-start-4 min-[106rem]:row-span-2 min-[106rem]:row-start-2'">
-					<section v-if="G.stage === 'play'" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
+					<section v-if="G.stage === 'play'" data-guide="ride-lot" class="rounded-lg border border-slate-800 bg-slate-900/60 p-3 max-lg:p-2" :class="on('build')">
 						<h2 class="mb-1 text-sm font-semibold text-slate-300">Ride Lot</h2>
 							<button
 								v-for="r in [...NEW_RIDES.filter((x) => onSale(G!, x.name)), ...STALLS]"
@@ -530,7 +530,7 @@ onUnmounted(() => {
 						<p class="flex flex-wrap items-center gap-2 text-sm"><GuestDots :guests="G.town" /><span class="text-xs text-slate-400">{{ G.bagLeft }} more in the bag</span></p>
 					</section>
 
-					<section v-if="showLastAuction && G.stage === 'play'" :class="on('info')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+					<section v-if="showLastAuction && G.stage === 'play'" data-guide="results" :class="on('info')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<div class="flex items-center justify-between">
 							<h2 class="text-sm font-semibold text-slate-300">Last auction</h2>
 							<button type="button" class="btn-quiet" @click="resultsDismissed = G.quarter">Hide</button>
@@ -539,7 +539,7 @@ onUnmounted(() => {
 					</section>
 
 					<!-- Beside the auction, or under the park on a phone, so the park stays close to the bidding. -->
-					<section v-if="G.stage === 'auction' && G.auctionResults.length" :class="on('park')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+					<section v-if="G.stage === 'auction' && G.auctionResults.length" data-guide="results" :class="on('park')" class="space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
 						<h2 class="text-sm font-semibold text-slate-300">Results so far</h2>
 						<AuctionResults :results="G.auctionResults" :name-of="nameOf" :color-of="colorOf" />
 					</section>

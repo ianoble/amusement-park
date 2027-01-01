@@ -3,20 +3,30 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import Mascot from '../components/Mascot.vue';
 import { PARKS } from '../components/theme';
 import { useComputer } from '../composables/useComputer';
-import { CHAPTER_1, type Placing } from '../tutorial/chapter1';
+import { CHAPTER_1 } from '../tutorial/chapter1';
+import { CHAPTER_2 } from '../tutorial/chapter2';
+import type { Placing } from '../tutorial/step';
 import { createLocalGame, RIVAL, YOU, type LocalGame } from '../tutorial/localGame';
 import type { ParkState } from '../logic/types';
 import GameView from './GameView.vue';
 
 /** Learn to play: the real game screen against a scripted rival, with a guide who lights up one thing at a time. */
 const RIVAL_DELAY_MS = 2200;
+const REPLY_DELAY_MS = 900;
+const CHAPTERS = [CHAPTER_1, CHAPTER_2];
 const GAP = 14;
+
+const props = defineProps<{ chapter?: string }>();
+/** Counted from 0. An unknown number gets the first one. */
+const number = computed(() => (CHAPTERS[Number(props.chapter) - 1] ? Number(props.chapter) - 1 : 0));
+const steps = computed(() => CHAPTERS[number.value].steps);
+const nextChapter = computed(() => CHAPTERS[number.value + 1]);
 
 const onComputer = useComputer();
 const game = createLocalGame();
 const view = ref<(Placing & { cancel: () => void }) | null>(null);
 const at = ref(0);
-const step = computed(() => CHAPTER_1[at.value]);
+const step = computed(() => steps.value[at.value]);
 const G = computed(() => game.state.value as ParkState);
 /** How many moves had been made when each step began, for going back. */
 const marks: number[] = [];
@@ -30,7 +40,9 @@ const local: LocalGame = {
 	connect() {},
 	disconnect() {},
 	move: (name, ...args) => {
-		if (step.value.play?.[1] !== name || game.play(YOU, name, ...args) !== true) nudge();
+		const s = step.value;
+		const expected = [s.play, ...(s.free ?? [])].some((p) => p?.[1] === name) && (s.accepts?.(...args) ?? true);
+		if (!expected || game.play(YOU, name, ...args) !== true) nudge();
 	},
 };
 
@@ -48,12 +60,14 @@ const text = computed(() => {
 	const t = step.value.text;
 	return typeof t === 'string' ? t : t(started.value);
 });
-const last = computed(() => at.value === CHAPTER_1.length - 1);
+const last = computed(() => at.value === steps.value.length - 1);
 const canNext = computed(() => !step.value.act && (!step.value.rival || watched.value));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let replying = false;
 function enter(i: number) {
 	clearTimeout(timer);
+	replying = false;
 	at.value = i;
 	marks[i] = game.moves();
 	watched.value = false;
@@ -71,7 +85,7 @@ function enter(i: number) {
 }
 /** The last step that isn't halfway through placing something. */
 const backTo = computed(() => {
-	for (let i = at.value - 1; i >= 0; i--) if (!CHAPTER_1[i].mid) return i;
+	for (let i = at.value - 1; i >= 0; i--) if (!steps.value[i].mid) return i;
 	return null;
 });
 function back(to: number) {
@@ -81,9 +95,23 @@ function back(to: number) {
 	enter(to);
 }
 function restart() {
+	clearTimeout(timer);
+	view.value?.cancel();
 	game.rewind(0);
-	game.play(RIVAL, 'keepVision', 'End to End');
+	for (const p of CHAPTERS[number.value].before) game.play(...p);
 	enter(0);
+}
+watch(number, restart);
+
+/** The rival answers whatever the player just did. */
+function reply() {
+	const p = !replying && step.value.reply?.(G.value);
+	if (!p) return;
+	replying = true;
+	timer = setTimeout(() => {
+		replying = false;
+		game.play(...p);
+	}, REPLY_DELAY_MS);
 }
 
 // ---------------------------------------------------------------------------
@@ -130,13 +158,25 @@ function follow() {
 	const ui = view.value;
 	if (!ui) return;
 	if (step.value.act && step.value.done?.(G.value, ui)) return enter(at.value + 1);
+	reply();
 	const el = lit();
 	if (el && !scrolled) {
 		scrolled = true;
-		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		const header = document.querySelector('header')!;
+		const room = window.innerHeight - header.offsetHeight;
+		const { top, height } = el.getBoundingClientRect();
+		// Something taller than the screen starts under the top bar.
+		if (height > room && !header.contains(el)) window.scrollBy({ top: top - header.offsetHeight - GAP, behavior: 'smooth' });
+		else el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 	}
 	const r = el?.getBoundingClientRect();
 	const next = r ? { x: r.x - 6, y: r.y - 6, w: r.width + 12, h: r.height + 12 } : null;
+	if (next && !el!.closest('header')) {
+		// Don't light up the top bar, or past the bottom.
+		const top = Math.max(next.y, document.querySelector('header')!.offsetHeight);
+		next.h = Math.max(0, Math.min(next.y + next.h, window.innerHeight - 2) - top);
+		next.y = top;
+	}
 	if (JSON.stringify(next) !== JSON.stringify(spot.value)) spot.value = next;
 	if (bubble.value) {
 		const p = bubbleSpot(next, bubble.value.offsetWidth, bubble.value.offsetHeight);
@@ -211,10 +251,13 @@ onUnmounted(() => {
 					</div>
 				</div>
 			</div>
+			<nav v-if="!at" class="mt-3 grid grid-cols-2 gap-2" aria-label="Chapters">
+				<router-link v-for="(c, i) in CHAPTERS" :key="c.name" :to="`/learn/${i + 1}`" class="rounded-lg border-2 px-2 py-1.5 text-sm leading-tight hover:bg-amber-100" :class="i === number ? 'border-slate-900 font-semibold' : 'border-slate-300'" :aria-current="i === number ? 'page' : undefined"><span class="block text-xs text-slate-600">Chapter {{ i + 1 }}</span>{{ c.name }}</router-link>
+			</nav>
 			<div class="mt-3 flex items-center gap-2">
-				<span class="mr-auto text-xs text-slate-600">{{ at + 1 }} of {{ CHAPTER_1.length }}</span>
+				<span class="mr-auto text-xs text-slate-600">{{ at + 1 }} of {{ steps.length }}</span>
 				<button v-if="backTo != null" type="button" class="cursor-pointer rounded-lg border border-slate-500 px-3 py-1.5 text-sm hover:bg-amber-100" @click="last ? restart() : back(backTo)">{{ last ? 'Start over' : 'Back' }}</button>
-				<router-link v-if="last" to="/" class="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-700">Back to the lobby</router-link>
+				<router-link v-if="last" :to="nextChapter ? `/learn/${number + 2}` : '/'" class="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-700">{{ nextChapter ? 'Next chapter' : 'Back to the lobby' }}</router-link>
 				<button v-else-if="canNext" ref="nextButton" type="button" class="cursor-pointer rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-700" @click="enter(at + 1)">{{ at ? 'Next' : "Let's go" }}</button>
 				<span v-else class="text-sm font-semibold text-slate-700">{{ step.act ? 'Your move' : 'Watch…' }}</span>
 			</div>
