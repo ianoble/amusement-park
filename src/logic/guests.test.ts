@@ -62,7 +62,7 @@ describe('visions', () => {
 	});
 	it('need the numbers in the rulebook', () => {
 		const names = ['Steel Coaster', 'Wooden Coaster', 'Bumper Cars', 'Drop Tower', 'Swing Ride', 'Mini Golf', 'Pirate Ship'];
-		const big = { ...p, rides: names.map((ride, i) => ({ uid: String(i), ride, cells: [], built: true, open: true, rating: 0, income: 0 })) };
+		const big = { ...p, rides: names.map((ride, i) => ({ uid: String(i), ride, cells: [], open: true, rating: 0, income: 0 })) };
 		const fill = (n: number[], t: GuestType) => Object.fromEntries(n.map((k, i) => [String(i), Array<GuestType>(k).fill(t)]));
 		expect([meetsVision(big, 'Thrill Capital', fill([3, 1], 'Thrill')), meetsVision(big, 'Thrill Capital', fill([3, 2], 'Thrill'))]).toEqual([false, true]);
 		expect([meetsVision(big, 'Second Chances', fill([1, 1, 1, 1, 1], 'Charm')), meetsVision(big, 'Second Chances', fill([0, 1, 1, 0, 1, 1], 'Charm'))]).toEqual([false, true]);
@@ -86,7 +86,7 @@ describe('visions about the layout', () => {
 		expect(met({ ...three, rides: three.rides.map((r, i) => (i === 1 ? { ...r, open: false } : r)) }, 'Themed Land')).toBe(false);
 	});
 	it('End to End needs open rides against all four edges', () => {
-		const at = (cells: [number, number][]) => ({ ...park([], []), rides: cells.map((c, i) => ({ uid: String(i), ride: 'Arcade', cells: [c], built: true, open: true, rating: 0, income: 0 })) });
+		const at = (cells: [number, number][]) => ({ ...park([], []), rides: cells.map((c, i) => ({ uid: String(i), ride: 'Arcade', cells: [c], open: true, rating: 0, income: 0 })) });
 		expect([met(at([[0, 0], [9, 9]]), 'End to End'), met(at([[0, 3], [5, 0], [9, 5]]), 'End to End')]).toEqual([true, false]);
 	});
 	it('Snack Break needs 2 stalls that each touch 2 open rides', () => {
@@ -96,7 +96,7 @@ describe('visions about the layout', () => {
 		expect(met(park(path, [...rides.slice(0, 3), ['Snack Stand', 4, 5]]), 'Snack Break')).toBe(false);
 	});
 	it('Small Wonders counts printed seats, and Not an Inch counts squares under rides and stalls', () => {
-		const many = (n: number, ride: string, size: number) => ({ ...park(path, []), rides: Array.from({ length: n }, (_, i) => ({ uid: String(i), ride, cells: Array(size).fill([0, 0]), built: true, open: true, rating: 0, income: 0 })) });
+		const many = (n: number, ride: string, size: number) => ({ ...park(path, []), rides: Array.from({ length: n }, (_, i) => ({ uid: String(i), ride, cells: Array(size).fill([0, 0]), open: true, rating: 0, income: 0 })) });
 		expect([met(many(6, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Arcade', 4), 'Small Wonders'), met(many(7, 'Miniature Railway', 4), 'Small Wonders')]).toEqual([false, true, false]);
 		expect(met({ ...many(7, 'Arcade', 4), extraSeat: '0' }, 'Small Wonders')).toBe(true);
 		expect([met(many(4, 'Arcade', 11), 'Not an Inch to Spare'), met(many(5, 'Snack Stand', 14), 'Not an Inch to Spare')]).toEqual([false, true]);

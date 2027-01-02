@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 22,
+	rules: 23,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -74,7 +74,7 @@ export const CONFIG = {
 	/** Money for each guest seated on another color in the morning, by player count. */
 	wrongColorCash: { 2: 1, 3: 2, 4: 2, 5: 2 } as Record<number, number>,
 	walkIns: { 2: 8, 3: 3, 4: 4, 5: 5 } as Record<number, number>,
-	/** Rides finished in winter give this many times their usual rating. */
+	/** Rides built in winter give this many times their usual rating. */
 	winterRating: 2,
 	/** The Grand Opening. */
 	ownColorRating: 2,
@@ -459,7 +459,7 @@ export interface UsedRide {
 	beside?: { type?: RideType; ride?: string; used?: boolean; rating: number };
 	/** Extra rating beside a tree. */
 	besideTree?: number;
-	/** Extra rating with a tree, or anything finished except path, in the hole in its middle. */
+	/** Extra rating with a tree, or anything except path, in the hole in its middle. */
 	middle?: number;
 	/** Can go on the pond, the lake or the fountain, which still count as water. */
 	onWater?: boolean;

@@ -43,7 +43,7 @@ function run(game: Game, s: Step) {
 
 /** What should be true when a step begins. */
 const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
-	"It's built, but closed": (G) => expect(me(G).rides[0]).toMatchObject({ built: true, open: false }),
+	"It's built, but closed": (G) => expect(me(G).rides[0]).toMatchObject({ open: false }),
 	'The Teacups are open!': (G, say) => {
 		expect(me(G).rides[0].open).toBe(true);
 		expect(say).toContain('now 2: 1 for the ride, and 1 for');

@@ -38,17 +38,12 @@ describe('opening rides', () => {
 		expect(park([[9, 4], [8, 5]], [['Teacups', 6, 5]]).rides[0].open).toBe(false);
 		expect(park([[9, 4]], [['Teacups', 7, 5]]).rides[0].open).toBe(false);
 	});
-	it('gives nothing while under construction', () => {
-		const p = park([[9, 4]], [['Teacups', 8, 5, 0, false]]);
-		expect([p.rides[0].open, p.rides[0].income, p.rating]).toEqual([false, 0, 0]);
-	});
 	it('Mini Golf needs no path', () => {
 		expect(park([], [['Mini Golf', 2, 0]]).rating).toBe(1);
 	});
 	it('Monorail carries the connection to other rides', () => {
 		const p = park([[9, 4]], [['Monorail', 8, 1], ['Teacups', 6, 1]]);
 		expect(p.rides.map((r) => r.open)).toEqual([true, true]);
-		expect(park([[9, 4]], [['Monorail', 8, 1, 0, false], ['Teacups', 6, 1]]).rides[1].open).toBe(false);
 	});
 });
 
@@ -166,14 +161,14 @@ describe('blocking and demolishing', () => {
 	it('warns when a stall makes a closed ride harder to reach', () => {
 		// The playtest park: a stray path beside the coaster, a stall about to go on its way out.
 		const p = park([[8, 2], [8, 3], [9, 4], [9, 5]], [['Gift Shop', 9, 2]]);
-		p.rides.push({ uid: 'k', ride: 'Kiddie Coaster', cells: [6, 7, 8, 9].flatMap((r): [number, number][] => [[r, 0], [r, 1]]), built: true, open: false, rating: 0, income: 0 });
+		p.rides.push({ uid: 'k', ride: 'Kiddie Coaster', cells: [6, 7, 8, 9].flatMap((r): [number, number][] => [[r, 0], [r, 1]]), open: false, rating: 0, income: 0 });
 		expect(blockWarnings(p, { ride: 'Snack Stand', cells: [[8, 4]] })).toEqual(['The Kiddie Coaster would then need 4 path squares to reach the gate.']);
 		expect(blockWarnings(p, { ride: 'Snack Stand', cells: [[2, 2]] })).toEqual([]);
 	});
 	it('warns about sealed ground and unreachable pieces, but not stall-sized gaps', () => {
 		const wall = (n: number) => Array.from({ length: n }, (_, i): [number, number] => [3, i]);
 		const p = park([], []);
-		p.rides.push({ uid: 'w', ride: 'Snack Stand', cells: wall(9), built: true, open: false, rating: 0, income: 0 });
+		p.rides.push({ uid: 'w', ride: 'Snack Stand', cells: wall(9), open: false, rating: 0, income: 0 });
 		expect(blockWarnings(p, { ride: 'Snack Stand', cells: [[3, 9]] })).toEqual(['It seals off 27 empty squares from the gate.']);
 		const corner = park([], [['Snack Stand', 0, 1]]);
 		expect(blockWarnings(corner, { ride: 'Snack Stand', cells: [[1, 0]] })).toEqual([]);

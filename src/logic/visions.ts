@@ -44,7 +44,7 @@ const stallNeighbours = (rides: PlacedRide[]) => [...touching(rides)].filter(([r
 const oneSeaters = (rides: PlacedRide[]) => rides.filter((r) => RIDES[r.ride].seats === 1).length;
 const covered = (rides: PlacedRide[]) => rides.reduce((n, r) => n + r.cells.length, 0);
 
-/** Whether the layout achieves a vision, or null if the vision is about seated guests. Only open rides and stalls count, and finished scenery for the squares it covers. */
+/** Whether the layout achieves a vision, or null if the vision is about seated guests. Only open rides and stalls count, and scenery for the squares it covers. */
 export function layoutMeets(p: PlayerState, v: Vision): boolean | null {
 	const open = p.rides.filter((r) => r.open);
 	if (v.sameColorGroup) return biggestGroup(open) >= v.sameColorGroup;
@@ -55,11 +55,11 @@ export function layoutMeets(p: PlayerState, v: Vision): boolean | null {
 	return null;
 }
 
-/** For bots: how far along the player's vision is, from 0 to 1. Rides still being built count. */
+/** For bots: how far along the player's vision is, from 0 to 1. */
 export function visionProgress(p: PlayerState): number {
 	const v = visionOf(p);
 	if (!v) return 0;
-	const rides = p.rides.filter((r) => r.open || !r.built);
+	const rides = p.rides.filter((r) => r.open);
 	const share = (n: number, needed: number) => Math.min(1, Math.max(0, n) / needed);
 	const seats = (type?: string) => rides.reduce((n, r) => n + (!type || RIDES[r.ride].type === type ? RIDES[r.ride].seats : 0), 0);
 	if (v.matching) return share(seats(v.matching.type), v.matching.needed);

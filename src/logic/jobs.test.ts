@@ -12,7 +12,7 @@ function withPark() {
 	const a = g.cur();
 	g.tweak((G) => {
 		const p = G.players[a];
-		const mk = (uid: string, ride: string, row: number, col: number) => ({ uid, ride, cells: placedCells(ride, { row, col, rotation: 0, flipped: false }), built: true, open: false, rating: 0, income: 0 });
+		const mk = (uid: string, ride: string, row: number, col: number) => ({ uid, ride, cells: placedCells(ride, { row, col, rotation: 0, flipped: false }), open: false, rating: 0, income: 0 });
 		p.paths = [[9, 4], [8, 4], [7, 4], [6, 4]];
 		p.rides = [mk('x', 'Arcade', 8, 5), mk('y', 'Teacups', 6, 2)];
 		p.line = { ...noGuests(), Family: 5, Charm: 1 };

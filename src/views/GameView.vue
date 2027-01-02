@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
 import { CONFIG, isRide, LATE_SEASON, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
-import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, maxOvertime, onSale, overLimit, quarterLine, ranking, season, secondAction } from '../logic/game';
+import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, onSale, overLimit, overtimeWeeks, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay, rehearsalRating } from '../logic/guests';
 import { blockWarnings, cellKey, ferryRuns, lockedRows, mapOf, newCircles, overlappedRides, pathPiece, pieceCells, placedCells, previewPark, shapeCells, wornRide } from '../logic/park';
@@ -56,7 +56,7 @@ const opponents = computed(() => {
 const acting = computed(() => (loaded.value ? actors(G.value) : []));
 const myMove = computed(() => acting.value.includes(props.playerID));
 /** Free to choose any action. */
-const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value) && !me.value.carry);
+const myTurn = computed(() => myMove.value && G.value.stage === 'play' && !overLimit(me.value));
 /** Bots are only marked by the name the lobby gives them. */
 const botStyle = (s: string) => (/^Bot \d$/.test(nameOf(s)) ? styleOf(G.value, s) : null);
 /** One action done this turn, with a different one still allowed. */
@@ -93,7 +93,7 @@ const status = computed(() => {
 			if (!myMove.value) return `${waitingFor.value}'s turn.`;
 			if (overLimit(me.value)) return 'Your line is too long.';
 			if (second.value) return 'Your turn: 1 more action?';
-			return me.value.carry ? 'Your turn: finish your ride.' : 'Your turn.';
+			return 'Your turn.';
 	}
 });
 
@@ -114,8 +114,6 @@ const mode = ref<Mode | null>(null);
 const shape = computed(() => (mode.value?.kind === 'ride' ? RIDES[mode.value.ride].shape : mode.value?.kind === 'piece' ? pathPiece(mode.value.piece)!.shape : null));
 const rotation = ref(0);
 const flipped = ref(false);
-/** Weeks of Overtime for the build being placed, or the unfinished ride. */
-const overtime = ref(0);
 /** Square under the pointer, and the one clicked (which pins the piece until confirmed). */
 const hovered = ref<Cell | null>(null);
 const pinned = ref<Cell | null>(null);
@@ -132,7 +130,7 @@ function openTab(next: Tab) {
 	window.scrollTo(0, 0);
 }
 // Each new step has its own panel at the top of the park tab.
-watch([() => G.value?.stage, () => G.value?.auction?.lot, () => !!me.value?.carry || (loaded.value && myMove.value && overLimit(me.value))], () => onPhone() && openTab('park'), { flush: 'post' });
+watch([() => G.value?.stage, () => G.value?.auction?.lot, () => loaded.value && myMove.value && overLimit(me.value)], () => onPhone() && openTab('park'), { flush: 'post' });
 
 function start(next: Mode) {
 	// The placement bar and the park are at the top of the park tab.
@@ -141,7 +139,6 @@ function start(next: Mode) {
 	mode.value = next;
 	rotation.value = 0;
 	flipped.value = false;
-	overtime.value = 0;
 	hovered.value = pinned.value = null;
 	pathCells.value = [];
 }
@@ -151,8 +148,6 @@ const cancel = () => (mode.value = null);
 const preview = computed(() => previewDay(me.value).total);
 const hasScenery = (name: string) => me.value.rides.some((r) => r.ride === name);
 const myVision = computed(() => VISIONS.find((v) => v.name === me.value.vision));
-const carried = computed(() => me.value.rides.find((o) => o.uid === me.value.carry?.uid));
-watch(() => me.value?.carry?.uid, () => (overtime.value = 0));
 // A finished move, or losing the turn, ends whatever was being placed.
 watch([myTurn, () => me.value?.week, () => me.value?.paths.length], cancel);
 
@@ -171,14 +166,13 @@ const pending = computed<{ name: string; args: unknown[]; cells: Cell[] } | null
 	if (mode.value?.kind === 'piece' && placement.value) return { name: 'layPiece', args: [mode.value.piece, placement.value], cells: pieceCells(mode.value.piece, placement.value) };
 	if (mode.value?.kind === 'demolish') return { name: 'demolish', args: [pathCells.value], cells: pathCells.value };
 	if (mode.value?.kind === 'ride' && placement.value) {
-		return { name: mode.value.held ? 'install' : 'build', args: [mode.value.ride, placement.value, overtime.value], cells: placedCells(mode.value.ride, placement.value) };
+		return { name: mode.value.held ? 'install' : 'build', args: [mode.value.ride, placement.value], cells: placedCells(mode.value.ride, placement.value) };
 	}
 	return null;
 });
 const verdict = computed(() => (pending.value ? checkMove(G.value, props.playerID, pending.value.name, pending.value.args) : 'Choose where it goes'));
-/** Overtime this build could use where it stands now. */
-const overtimeLimit = computed(() => (mode.value?.kind === 'ride' ? (pending.value ? maxOvertime(me.value, mode.value.ride, pending.value.cells) : RIDES[mode.value.ride].weeks - 1) : 0));
-watch(overtimeLimit, (max) => (overtime.value = Math.min(overtime.value, Math.max(0, max))));
+/** What the build being placed costs in Overtime, to finish by the end of the season. */
+const overtime = computed(() => (mode.value?.kind === 'ride' && pending.value ? overtimeWeeks(G.value, me.value, mode.value.ride, pending.value.cells) * CONFIG.overtimeCost : 0));
 const canConfirm = computed(() => verdict.value === true && (!shape.value || !!pinned.value));
 
 function signed(n: number, unit: (n: string) => string) {
@@ -197,9 +191,8 @@ const outcome = computed(() => {
 	}
 	const cells = pending.value.cells;
 	const circles = newCircles(me.value, cells).flatMap((c) => [c.cash && `$${c.cash}`, c.guests && `${c.guests} guest${c.guests > 1 ? 's' : ''}`, c.rating && `${c.rating} rating`, c.skip && `${c.skip} week off`]).filter(Boolean);
-	const weeks = buildWeeks(me.value, ride, cells) - overtime.value;
-	const over = me.value.week + weeks - quarterLine(G.value);
-	const when = over <= 0 ? ` Takes ${weeks} wk.` : isWinter(G.value) ? ' It would not finish before the Grand Opening, so it would stay shut.' : ` It would need ${over} more wk next season.`;
+	const weeks = buildWeeks(me.value, ride, cells) - overtimeWeeks(G.value, me.value, ride, cells);
+	const when = ` Takes ${weeks} wk${overtime.value ? `, with $${overtime.value} of Overtime to finish this season` : ''}.`;
 	return (replacing.value ? `Replaces ${replacing.value.ride}. ` : '') + (after.rides[after.rides.length - 1].open ? `Open: ${gains || 'no change'}.` : 'Closed until a path connects it to the gate.') + (circles.length ? ` Bonus: ${circles.join(', ')}.` : '') + when;
 });
 
@@ -343,19 +336,6 @@ onUnmounted(() => {
 
 			<VisionPanel data-guide="vision" :class="on('park')" v-if="G.stage === 'setup'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<ReturnPanel :class="on('park')" v-if="G.stage === 'play' && myMove && overLimit(me)" :key="G.counter" :G="G" :me="playerID" @act="move" />
-			<section v-else-if="G.stage === 'play' && myMove && me.carry" :class="on('park')" class="space-y-3 rounded-lg border border-amber-600/60 bg-slate-900 p-4">
-				<h2 class="text-lg font-bold text-amber-200">Finish your {{ carried?.ride }}</h2>
-				<p class="text-sm text-slate-300">It has {{ me.carry.weeks }} wk left. Finishing it is your whole first turn this season.</p>
-				<div class="flex flex-wrap items-center gap-2">
-					<template v-if="me.carry.weeks > 1">
-						<span class="text-sm">Overtime, ${{ CONFIG.overtimeCost }} a week</span>
-						<button type="button" class="btn-quiet" aria-label="Less Overtime" :disabled="!overtime" @click="overtime--">−</button>
-						<span class="w-6 text-center font-bold tabular-nums">{{ overtime }}</span>
-						<button type="button" class="btn-quiet" aria-label="More Overtime" :disabled="checkMove(G, playerID, 'finishBuild', [overtime + 1]) !== true" @click="overtime++">+</button>
-					</template>
-					<button type="button" class="btn" @click="move('finishBuild', overtime)">Finish in {{ me.carry.weeks - overtime }} wk{{ overtime ? ` for $${overtime * CONFIG.overtimeCost}` : '' }}</button>
-				</div>
-			</section>
 			<MorningPanel data-guide="morning" :class="on('park')" v-if="G.stage === 'morning'" :G="G" :me="playerID" :name-of="nameOf" @act="move" />
 			<section v-if="G.stage === 'wander' && myMove" :class="on('park')" class="space-y-3 rounded-lg border border-amber-600/60 bg-slate-900 p-4">
 				<h2 class="text-lg font-bold text-amber-200">Afternoon: a guest is leaving</h2>
@@ -390,16 +370,10 @@ onUnmounted(() => {
 							<strong class="text-sm">{{ mode.kind === 'ride' ? mode.ride : `${mode.piece} path` }}</strong>
 							<button type="button" class="btn-quiet" data-guide="rotate" @click="rotation = (rotation + 1) % 4">Rotate<span class="max-lg:hidden"> (R)</span></button>
 							<button type="button" class="btn-quiet" @click="flipped = !flipped">Flip<span class="max-lg:hidden"> (F)</span></button>
-							<span v-if="overtimeLimit > 0" class="flex items-center gap-1 text-sm">
-								Overtime
-								<button type="button" class="btn-quiet" aria-label="Less Overtime" :disabled="!overtime" @click="overtime--">−</button>
-								<span class="w-4 text-center font-bold tabular-nums">{{ overtime }}</span>
-								<button type="button" class="btn-quiet" aria-label="More Overtime" :disabled="overtime >= overtimeLimit" @click="overtime++">+</button>
-							</span>
 						</template>
 						<strong v-else-if="mode.kind === 'demolish'" class="text-sm">Demolish</strong>
 						<strong v-else class="text-sm">Loose squares: {{ pathCells.length }} of {{ CONFIG.loosePerAction }}</strong>
-						<button type="button" class="btn" data-guide="confirm" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + (RIDES[mode.ride].cost + overtime ? ` for $${RIDES[mode.ride].cost + overtime * CONFIG.overtimeCost}` : '') }}</button>
+						<button type="button" class="btn" data-guide="confirm" :disabled="!canConfirm" @click="confirm">{{ mode.kind === 'path' || mode.kind === 'piece' ? 'Lay paths' : mode.kind === 'demolish' ? 'Demolish' : (replacing ? `Replace ${replacing.ride}` : mode.held ? 'Place it' : 'Build') + ((mode.held ? 0 : RIDES[mode.ride].cost) + overtime ? ` for $${(mode.held ? 0 : RIDES[mode.ride].cost) + overtime}` : '') }}</button>
 						<button type="button" class="btn-quiet" @click="cancel">Cancel</button>
 						<p class="w-full text-sm" :class="pending && verdict !== true && (shape || pathCells.length) ? 'text-red-300' : 'text-slate-300'" role="status">
 							{{ outcome ?? (mode.kind === 'path' ? `Click 1 or ${CONFIG.loosePerAction} squares.` : mode.kind === 'demolish' ? `Click one stall, piece of scenery or path piece, or up to ${CONFIG.demolishLoose} loose squares.` : pending && verdict !== true ? verdict : 'Click a square to place it.') }}
@@ -437,7 +411,7 @@ onUnmounted(() => {
 					<section v-if="G.stage === 'play'" class="space-y-3 rounded-lg border bg-slate-900/60 p-3 max-lg:p-2" :class="[myTurn ? 'border-emerald-600/70' : 'border-slate-800', on(...(mode ? [] : (['park'] as const)), ...(me.held.length || isWinter(G) || second ? (['build'] as const) : []))]">
 						<p v-if="second" class="rounded-lg border border-amber-500/70 bg-amber-950 p-2 text-sm lg:hidden" role="status">You've <strong>{{ ACTION_DONE[G.acted!.action] }}</strong>. Do 1 more action of a different kind, or end your turn.</p>
 						<SeasonJobs :class="on('park')" v-if="!isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
-						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you finish in winter give double rating. New rides can also replace old ones, just like rides you won.</p>
+						<p v-if="isWinter(G)" :class="on('park', 'build')" class="rounded-lg border border-sky-700 p-2 text-sm"><strong class="text-sky-200">Big Debut.</strong> Rides you build in winter give double rating. New rides can also replace old ones, just like rides you won.</p>
 						<Headliners data-guide="headliners" :class="on('park')" v-if="isWinter(G)" :G="G" :me="playerID" :my-turn="myTurn" @act="move" />
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">

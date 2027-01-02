@@ -45,10 +45,6 @@ const height = computed(() => tokens.value.length - 1);
 				<span class="bg-slate-700" />
 				<span v-for="w in weeks" :key="w" class="border-l" :class="w % CONFIG.quarterLength === 1 ? 'border-l-2 border-amber-300' : 'border-slate-950/50'" :style="{ background: SEASON_BG[Math.floor((w - 1) / CONFIG.quarterLength)] }"><span class="max-xl:hidden">{{ w }}</span></span>
 			</div>
-			<!-- What an unfinished ride still needs. -->
-			<template v-for="{ p } in tokens" :key="`c${p.id}`">
-				<span v-if="p.carry" class="absolute bottom-0 h-1 rounded" :style="{ left: `${((p.week + 1) / SPACES) * 100}%`, width: `${(p.carry.weeks / SPACES) * 100}%`, background: parkOf(p.id).hex }" :title="`${nameOf(p.id)} needs ${p.carry.weeks} more to finish a ride`" />
-			</template>
 		</div>
 		<div class="mt-1 grid text-xs text-slate-400" :style="{ paddingLeft: `${100 / SPACES}%`, gridTemplateColumns: `repeat(${SEASONS.length}, 1fr)` }"><span v-for="(s, i) in SEASONS" :key="s">{{ s }}<span class="max-lg:hidden"> ends on week {{ (i + 1) * CONFIG.quarterLength }}</span></span></div>
 	</section>

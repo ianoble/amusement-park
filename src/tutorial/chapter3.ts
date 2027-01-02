@@ -12,13 +12,13 @@ const PARADE = HEADLINERS.find((h) => h.id === 'parade')!;
 const SURE_SHOW = 'Fireworks';
 const CONTESTED = 'Character Parade';
 
-/** [name, row, col, turns, and whether it was painted or finished this winter] */
+/** [name, row, col, turns, and whether it was painted or built this winter] */
 type Built = [name: string, row: number, col: number, rotation?: number, extra?: 'painted' | 'new'];
 function fill(p: PlayerState, paths: Cell[], rides: Built[]) {
 	p.lockedRows = 0;
 	p.renovating = true;
 	p.paths = paths;
-	p.rides = rides.map(([ride, row, col, rotation = 0, extra], i) => ({ uid: `s${p.id}-${i}`, ride, cells: placedCells(ride, { row, col, rotation, flipped: false }), built: true, open: false, rating: 0, income: 0, ...(extra === 'new' ? { debut: true } : {}) }));
+	p.rides = rides.map(([ride, row, col, rotation = 0, extra], i) => ({ uid: `s${p.id}-${i}`, ride, cells: placedCells(ride, { row, col, rotation, flipped: false }), open: false, rating: 0, income: 0, ...(extra === 'new' ? { debut: true } : {}) }));
 	p.painted = p.rides.filter((_, i) => rides[i][4] === 'painted').map((r) => r.uid);
 	refreshPark(p);
 }
@@ -96,7 +96,7 @@ export const CHAPTER_3: Chapter = {
 	before: [],
 	steps: [
 		{ title: "It's almost time!", text: (G) => `It's winter, and the Grand Opening is ${CONFIG.weeks - me(G).week} weeks away. Look how your park has grown!`, target: guide('park') },
-		{ title: 'Winter is different', text: 'There are no jobs, ads or auctions now. Instead you can book Headliners to get ready for the big day. And any ride you finish in winter gives double rating.', target: guide('headliners') },
+		{ title: 'Winter is different', text: 'There are no jobs, ads or auctions now. Instead you can book Headliners to get ready for the big day. And any ride you build in winter gives double rating.', target: guide('headliners') },
 		{
 			title: 'Book a Headliner',
 			text: `The ${PARADE.name} costs $${PARADE.cost} and ${PARADE.weeks} weeks, and gives ${HEADLINER.parade} rating when the gates open. Book it.`,

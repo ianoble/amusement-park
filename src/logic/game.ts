@@ -5,7 +5,7 @@ import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, OL
 import { visionOf } from './visions';
 import { countGuests, guestText, listGuests, meetsVision, morningScore, noGuests, openSeats, previewDay, rehearsalRating, ridesWithSeats, seatsOn, tally, type Seating } from './guests';
 import { cellKey, checkDemolish, checkPath, checkRide, demolish, ferryRuns, lockedRows, newCircles, openRides, overlappedRides, pieceCells, placedCells, refreshPark, startPark, wornRide } from './park';
-import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type Placement, type PlayerState, type Score } from './types';
+import { HIDDEN, type Cell, type Lot, type ParkGameOver, type ParkState, type PlacedRide, type Placement, type PlayerState, type Score } from './types';
 
 const INVALID_MOVE = 'INVALID_MOVE' as const;
 
@@ -87,13 +87,14 @@ export function actors(G: ParkState): string[] {
 	return [];
 }
 
-/** Most Overtime this build can use: it always takes at least 1 week. */
-export function maxOvertime(p: PlayerState, ride: string, cells: Cell[]): number {
-	return buildWeeks(p, ride, cells) - 1;
-}
 /** Weeks a build takes before Overtime. */
 export function buildWeeks(p: PlayerState, ride: string, cells: Cell[]): number {
 	return Math.max(1, RIDES[ride].weeks - newCircles(p, cells).reduce((n, c) => n + (c.skip ?? 0), 0));
+}
+
+/** Weeks of this build that fall past the end of the season. Overtime skips exactly those, for a price. */
+export function overtimeWeeks(G: ParkState, p: PlayerState, ride: string, cells: Cell[]): number {
+	return Math.max(0, p.week + buildWeeks(p, ride, cells) - quarterLine(G));
 }
 
 /** Parks a wandering guest could go to. */
@@ -108,7 +109,7 @@ export function qualifiedShows(G: ParkState, seat: string): string[] {
 }
 
 /** What a player can spend weeks on. */
-const ACTIONS = ['build', 'install', 'finishBuild', 'layPaths', 'layPiece', 'advertise', 'unlockRow', 'demolish', 'restoreOldRide', 'tearDownOldRide', 'headliner', 'seasonJob', 'rest'];
+const ACTIONS = ['build', 'install', 'layPaths', 'layPiece', 'advertise', 'unlockRow', 'demolish', 'restoreOldRide', 'tearDownOldRide', 'headliner', 'seasonJob', 'rest'];
 
 const isGuestList = (x: unknown): x is GuestType[] => Array.isArray(x) && x.every((t) => GUEST_TYPES.includes(t as GuestType));
 const hasGuests = (p: PlayerState, list: GuestType[]) => GUEST_TYPES.every((t) => tally(list)[t] <= p.line[t]);
@@ -126,22 +127,18 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 		const pl = p as Placement;
 		return !!pl && isInt(pl.row) && isInt(pl.col) && isInt(pl.rotation) && typeof pl.flipped === 'boolean';
 	};
-	const placement = (ride: string, pl: unknown, overtime: unknown, cost: number): true | string => {
+	const placement = (ride: string, pl: unknown, cost: number): true | string => {
 		if (!isPlacement(pl)) return 'Choose where it goes';
 		const cells = placedCells(ride, pl);
 		const fits = checkRide(me, ride, cells);
-		return fits === true ? affordsOvertime(overtime, maxOvertime(me, ride, cells), cost) : fits;
-	};
-	const affordsOvertime = (weeks: unknown = 0, max: number, cost: number): true | string => {
-		if (!isInt(weeks) || weeks < 0) return 'Skip a whole number of weeks';
-		if (weeks > max) return 'A build always takes at least 1 week';
-		return cash >= cost + weeks * CONFIG.overtimeCost ? true : `That costs $${cost + weeks * CONFIG.overtimeCost} with Overtime`;
+		if (fits !== true) return fits;
+		const overtime = overtimeWeeks(G, me, ride, cells) * CONFIG.overtimeCost;
+		return cash >= cost + overtime ? true : `It would cross the season line, so it needs $${overtime} of Overtime too`;
 	};
 
 	if (ACTIONS.includes(name)) {
 		if (G.stage !== 'play') return 'You can only do that during a season';
 		if (overLimit(me)) return `Your line holds ${CONFIG.lineLimit} guests. Put some back first`;
-		if (me.carry && name !== 'finishBuild') return 'Finish your unfinished ride first';
 		if (secondAction(G, seat) && G.acted!.action === actionOf(name)) return 'Already done this turn';
 	}
 	switch (name) {
@@ -152,13 +149,11 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			if (isRide(def.type) && !(G.supply[def.name] > 0)) return `No ${def.name} left`;
 			if (def.type === 'Scenery' && me.rides.some((r) => r.ride === def.name)) return `Your park already has its ${def.name}`;
 			if (cash < def.cost) return `${def.name} costs $${def.cost}`;
-			return placement(def.name, args[1], args[2], def.cost);
+			return placement(def.name, args[1], def.cost);
 		}
 		case 'install':
 			if (!me.held.includes(String(args[0]))) return "You don't have that ride waiting";
-			return placement(String(args[0]), args[1], args[2], 0);
-		case 'finishBuild':
-			return me.carry ? affordsOvertime(args[0], me.carry.weeks - 1, 0) : 'You have no unfinished ride';
+			return placement(String(args[0]), args[1], 0);
 		case 'layPiece': {
 			const [piece, pl] = args;
 			if (!G.pathShop.includes(String(piece))) return 'That path piece is not face up';
@@ -320,35 +315,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // Calendar
 // ---------------------------------------------------------------------------
 
-/** Move along the calendar, stopping at the line. Returns the weeks left over. */
-function advance(G: ParkState, p: PlayerState, weeks: number): number {
-	const line = quarterLine(G);
-	const target = Math.min(line, p.week + weeks);
-	const left = p.week + weeks - target;
-	p.week = target;
+/** Move along the calendar. Nothing that would cross the line gets this far. */
+function advance(G: ParkState, p: PlayerState, weeks: number) {
+	p.week += weeks;
 	p.arrival = ++G.counter;
-	if (p.week === line) p.lineOrder = Object.values(G.players).filter((o) => o.lineOrder != null).length + 1;
-	return left;
-}
-
-/** Spend weeks building a ride; it opens once they are all spent. */
-function construct(G: ParkState, p: PlayerState, uid: string, weeks: number) {
-	const left = advance(G, p, weeks);
-	const ride = p.rides.find((r) => r.uid === uid)!;
-	p.carry = left > 0 ? { uid, weeks: left } : null;
-	if (left > 0) {
-		log(G, p.id, isWinter(G) ? `will not finish ${ride.ride} before the Grand Opening` : `has ${plural(left, 'week')} left on ${ride.ride}, to finish next season`);
-		return;
-	}
-	const logMap = watchMap(G, p);
-	ride.built = true;
-	if (isWinter(G)) ride.debut = true;
-	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
-	refreshPark(p);
-	const scenery = RIDES[ride.ride].type === 'Scenery';
-	log(G, p.id, scenery ? `finished ${ride.ride}` : ride.open ? `opened ${ride.ride}${ride.debut && ride.rating ? ` for double rating (${ride.rating})` : ''}` : `finished ${ride.ride}, closed until a path connects it to the gate`);
-	logMap();
-	logOpenings(G, p, wasOpen, uid);
+	if (p.week === quarterLine(G)) p.lineOrder = Object.values(G.players).filter((o) => o.lineOrder != null).length + 1;
 }
 
 function drawToLine(G: ParkState, p: PlayerState, n: number): GuestType[] {
@@ -683,14 +654,22 @@ export function winners(G: ParkState): string[] {
 // Moves
 // ---------------------------------------------------------------------------
 
-function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: number) {
+/** Put it in the park and spend the weeks. Returns the weeks of Overtime paid for. */
+function placeRide(c: MoveCtx, name: string, placement: Placement): number {
 	const { G } = c;
 	const p = G.players[c.playerID];
 	const uid = `r${++G.counter}`;
 	const cells = placedCells(name, placement);
+	const overtime = overtimeWeeks(G, p, name, cells);
 	const weeks = buildWeeks(p, name, cells) - overtime;
-	payOvertime(G, p, overtime);
-	p.rides.push({ uid, ride: name, cells, built: false, open: false, rating: 0, income: 0 });
+	if (overtime) {
+		p.cash = cashOf(p) - overtime * CONFIG.overtimeCost;
+		log(G, p.id, `paid $${overtime * CONFIG.overtimeCost} Overtime to skip ${plural(overtime, 'week')}`);
+	}
+	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
+	const logMap = watchMap(G, p);
+	const ride: PlacedRide = { uid, ride: name, cells, open: false, rating: 0, income: 0, ...(isWinter(G) ? { debut: true } : {}) };
+	p.rides.push(ride);
 	for (const circle of newCircles(p, cells)) {
 		p.circles.push(cellKey(...circle.cell));
 		if (circle.cash) p.cash = cashOf(p) + circle.cash;
@@ -700,7 +679,11 @@ function placeRide(c: MoveCtx, name: string, placement: Placement, overtime: num
 		log(G, p.id, `covered a bonus circle: ${what}`);
 	}
 	refreshPark(p);
-	construct(G, p, uid, weeks);
+	if (RIDES[name].type !== 'Scenery') log(G, p.id, ride.open ? `opened ${name}${ride.debut && ride.rating ? ` for double rating (${ride.rating})` : ''}` : `needs a path to open ${name}`);
+	logMap();
+	logOpenings(G, p, wasOpen, uid);
+	advance(G, p, weeks);
+	return overtime;
 }
 
 /**
@@ -742,14 +725,8 @@ export function jobCash(p: PlayerState, id: SeasonJobId, uid?: string): number {
 	return CONFIG.jobPay;
 }
 
-function payOvertime(G: ParkState, p: PlayerState, weeks: number) {
-	if (!weeks) return;
-	p.cash = cashOf(p) - weeks * CONFIG.overtimeCost;
-	log(G, p.id, `paid $${weeks * CONFIG.overtimeCost} Overtime to skip ${plural(weeks, 'week')}`);
-}
-
 const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
-	build(c, name: string, placement: Placement, overtime = 0) {
+	build(c, name: string, placement: Placement) {
 		const p = c.G.players[c.playerID];
 		const def = RIDES[name];
 		p.cash = cashOf(p) - def.cost;
@@ -758,30 +735,22 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 		log(c.G, p.id, `built ${name} for $${def.cost}${old ? `, replacing ${old.ride}` : ''} (${plural(def.weeks, 'week')})`);
 		const wasOpen = p.rides.filter((r) => r.open);
 		p.rides = p.rides.filter((r) => r !== old);
-		placeRide(c, name, placement, overtime);
+		const overtime = placeRide(c, name, placement);
 		for (const r of p.rides) if (!r.open && wasOpen.some((o) => o.uid === r.uid)) log(c.G, p.id, `closed ${r.ride}, which lost its path to the gate`);
 		record(c.G, 'build', p.id, { ride: name, placement, overtime, ...(old ? { replaced: old.ride } : {}) });
 		afterAction(c, 'build');
 	},
-	install(c, name: string, placement: Placement, overtime = 0) {
+	install(c, name: string, placement: Placement) {
 		const p = c.G.players[c.playerID];
 		p.held.splice(p.held.indexOf(name), 1);
 		const [old] = overlappedRides(p, name, placedCells(name, placement));
 		log(c.G, p.id, `placed ${name}${old ? `, replacing ${old.ride}` : ''} (${plural(RIDES[name].weeks, 'week')})`);
 		const wasOpen = p.rides.filter((r) => r.open);
 		p.rides = p.rides.filter((r) => r !== old);
-		placeRide(c, name, placement, overtime);
+		const overtime = placeRide(c, name, placement);
 		for (const r of p.rides) if (!r.open && wasOpen.some((o) => o.uid === r.uid)) log(c.G, p.id, `closed ${r.ride}, which lost its path to the gate`);
 		record(c.G, 'install', p.id, { ride: name, placement, overtime, ...(old ? { replaced: old.ride } : {}) });
 		afterAction(c, 'install');
-	},
-	finishBuild(c, overtime = 0) {
-		const p = c.G.players[c.playerID];
-		const { uid, weeks } = p.carry!;
-		payOvertime(c.G, p, overtime);
-		construct(c.G, p, uid, weeks - overtime);
-		record(c.G, 'finishBuild', p.id, { overtime });
-		afterAction(c);
 	},
 	layPaths(c, cells: Cell[]) {
 		layPath(c, cells, `laid ${plural(cells.length, 'loose path square')}`);
@@ -1062,8 +1031,7 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 					visionsDealt: visions.splice(-CONFIG.visionsDealt),
 					vision: null,
 					held: [],
-					carry: null,
-					rating: 0,
+								rating: 0,
 					showsWon: [],
 				},
 			]),

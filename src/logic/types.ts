@@ -22,9 +22,7 @@ export interface PlacedRide {
 	uid: string;
 	ride: string;
 	cells: Cell[];
-	/** False while under construction. */
-	built: boolean;
-	/** Finished in winter, so it gives double rating. */
+	/** Built in winter, so it gives double rating. */
 	debut?: boolean;
 	open: boolean;
 	/** Rating it gives now, landmarks and quirks included (0 while closed). */
@@ -97,8 +95,6 @@ export interface PlayerState {
 	score?: Score;
 	/** Won at auction, waiting for an Install action. */
 	held: string[];
-	/** Weeks left on a build that ran into the quarter line. */
-	carry: { uid: string; weeks: number } | null;
 	/** From open rides and circles; from the Grand Opening on, the score so far. */
 	rating: number;
 	showsWon: string[];

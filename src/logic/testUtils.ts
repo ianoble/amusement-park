@@ -6,11 +6,11 @@ import { placedCells, refreshPark } from './park';
 import type { MapId } from '../data/gameConfig';
 import type { Cell, ParkState, PlayerState } from './types';
 
-/** A park with these paths and rides: [name, row, col, rotation, built]. */
-export function park(paths: Cell[], rides: [string, number, number, number?, boolean?][], map?: MapId): PlayerState {
+/** A park with these paths and rides: [name, row, col, rotation]. */
+export function park(paths: Cell[], rides: [string, number, number, number?][], map?: MapId): PlayerState {
 	const p: PlayerState = {
-		id: '0', map, cash: 0, week: 0, arrival: 0, lineOrder: null, paths, pathPieces: [], lockedRows: 2, line: noGuests(), circles: [], circleRating: 0, rehearsal: 0, jobs: [], visionsDealt: [], vision: null, held: [], carry: null, rating: 0, showsWon: [],
-		rides: rides.map(([ride, row, c, rotation = 0, built = true], i) => ({ uid: String(i), ride, cells: placedCells(ride, { row, col: c, rotation, flipped: false }), built, open: false, rating: 0, income: 0 })),
+		id: '0', map, cash: 0, week: 0, arrival: 0, lineOrder: null, paths, pathPieces: [], lockedRows: 2, line: noGuests(), circles: [], circleRating: 0, rehearsal: 0, jobs: [], visionsDealt: [], vision: null, held: [], rating: 0, showsWon: [],
+		rides: rides.map(([ride, row, c, rotation = 0], i) => ({ uid: String(i), ride, cells: placedCells(ride, { row, col: c, rotation, flipped: false }), open: false, rating: 0, income: 0 })),
 	};
 	refreshPark(p);
 	return p;
@@ -51,7 +51,7 @@ export function newGame(seed = 'test', numPlayers = 2, keepSetup = false, maps =
 	const tweak = (fn: (G: ParkState) => void) => act(cur(), 'tweak', fn);
 	/** Everyone rests until the season ends. */
 	const finishQuarter = () => {
-		while (G().stage === 'play') must(cur(), G().players[cur()].carry ? 'finishBuild' : 'rest');
+		while (G().stage === 'play') must(cur(), 'rest');
 	};
 	/** Get through an auction with nobody bidding. */
 	const finishAuction = () => {

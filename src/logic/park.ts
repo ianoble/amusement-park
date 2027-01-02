@@ -112,12 +112,12 @@ export const neighbours = ([r, c]: Cell): Cell[] => [
 /** Boats only leave from a dock, but they stop anywhere on the shore. */
 const canStep = ({ docks, lake }: { docks: Set<string>; lake: Set<string> }, from: string, to: string) => !lake.has(to) || docks.has(from) || lake.has(from);
 
-/** Path squares (and finished rides that count as path) joined edge to edge to a gate, with the lake too once the ferry runs. */
+/** Path squares (and rides that count as path) joined edge to edge to a gate, with the lake too once the ferry runs. */
 export function connectedPaths(park: Park, gate: Set<string> = land(park).gate): Set<string> {
 	const here = land(park);
 	const path = new Map<string, Cell>();
 	for (const cell of park.paths) path.set(cellKey(...cell), cell);
-	for (const r of park.rides) if (r.built && RIDES[r.ride].countsAsPath) for (const cell of r.cells) path.set(cellKey(...cell), cell);
+	for (const r of park.rides) if (RIDES[r.ride].countsAsPath) for (const cell of r.cells) path.set(cellKey(...cell), cell);
 	const seen = new Set<string>();
 	const queue = [...path.values()].filter((c) => gate.has(cellKey(...c)));
 	queue.forEach((c) => seen.add(cellKey(...c)));
@@ -171,15 +171,15 @@ export function refreshPark(p: PlayerState): void {
 	const { landmarks: marks, street, highGround } = mapOf(p);
 	const connected = connectedPaths(p);
 	const owner = new Map<string, string>();
-	for (const r of p.rides) if (r.built) for (const cell of r.cells) owner.set(cellKey(...cell), r.uid);
+	for (const r of p.rides) for (const cell of r.cells) owner.set(cellKey(...cell), r.uid);
 
 	const edges = new Map(p.rides.map((r) => [r.uid, new Set(r.cells.flatMap(neighbours).map((c) => cellKey(...c)))]));
 	for (const r of p.rides) {
 		const def = RIDES[r.ride];
 		const edge = edges.get(r.uid)!;
-		r.open = r.built && (!!def.noPath || [...edge].some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c)))));
-		// Quirks look at any finished neighbour, open or not, and apply once.
-		const beside = p.rides.some((o) => o.uid !== r.uid && o.built && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
+		r.open = !!def.noPath || [...edge].some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c))));
+		// Quirks look at any neighbour, open or not, and apply once.
+		const beside = p.rides.some((o) => o.uid !== r.uid && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
 		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
 		const high = highGround && isRide(def.type) && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
 		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
@@ -207,7 +207,7 @@ export function startPark(p: PlayerState): void {
 	const { start } = mapOf(p);
 	if (!start) return;
 	p.paths = start.paths.map(([r, c]): Cell => [r, c]);
-	p.rides = [{ uid: 'old', ride: OLD_RIDE.worn, cells: start.ride.map(([r, c]): Cell => [r, c]), built: true, open: false, rating: 0, income: 0 }];
+	p.rides = [{ uid: 'old', ride: OLD_RIDE.worn, cells: start.ride.map(([r, c]): Cell => [r, c]), open: false, rating: 0, income: 0 }];
 	refreshPark(p);
 }
 
@@ -305,7 +305,7 @@ export function blockWarnings(p: PlayerState, add: { ride: string; cells: Cell[]
 	return out;
 }
 
-/** What the park would look like with extra pieces finished (for previews and the bot). */
+/** What the park would look like with extra pieces (for previews and the bot). */
 export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[]; demolish?: boolean }): PlayerState {
 	const copy: PlayerState = {
 		...p,
@@ -318,7 +318,7 @@ export function previewPark(p: PlayerState, add: { ride?: string; cells: Cell[];
 	}
 	if (add.ride) copy.circleRating += newCircles(p, add.cells).reduce((n, c) => n + (c.rating ?? 0), 0);
 	if (add.ride) copy.rides = copy.rides.filter((r) => !overlappedRides(copy, add.ride!, add.cells).includes(r));
-	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, built: true, debut: p.renovating, open: false, rating: 0, income: 0 });
+	if (add.ride) copy.rides.push({ uid: 'preview', ride: add.ride, cells: add.cells, debut: p.renovating, open: false, rating: 0, income: 0 });
 	refreshPark(copy);
 	return copy;
 }

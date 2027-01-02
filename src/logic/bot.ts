@@ -1,6 +1,6 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
 import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
-import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, onSale, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
+import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overtimeWeeks, onSale, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, rehearsalRating, ridesWithSeats, seatsOn, suggestSeating } from './guests';
 import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
 import { edgesReached, visionOf, visionProgress, visionShare } from './visions';
@@ -401,10 +401,14 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 
 	const options: { m: BotMove; score: number }[] = [];
 	const scoreOf = (ride: string, gain: number, cost: number) => (rideValue(G, ride) + appeal(G, me, ride, style) + (gain - RIDES[ride].rating) / 2 - cost * DOLLAR + 1) / RIDES[ride].weeks ** style.hurry;
+	/** What a build costs with any Overtime. */
+	const withOvertime = (ride: string, placement: Placement, cost: number) => cost + overtimeWeeks(G, me, ride, placedCells(ride, placement)) * CONFIG.overtimeCost;
 	const consider = (move: string, ride: string, cost: number) => {
 		if (RIDES[ride].weeks > weeksLeft) return;
 		const spot = bestSpot(me, ride);
-		if (spot) options.push({ m: { move, args: [ride, spot.placement] }, score: scoreOf(ride, spot.gain, cost) + rand() * 0.2 });
+		if (!spot) return;
+		const total = withOvertime(ride, spot.placement, cost);
+		if (total <= cash) options.push({ m: { move, args: [ride, spot.placement] }, score: scoreOf(ride, spot.gain, total) + rand() * 0.2 });
 	};
 	// Keep enough money for a favorite that the next preview day would pay for.
 	const dayPay = isWinter(G) ? 0 : me.rides.filter((r) => r.open).reduce((n, r) => n + r.income, 0);
@@ -416,8 +420,9 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 		consider('install', ride, 0);
 		const def = RIDES[ride];
 		const swap = def.weeks <= weeksLeft ? bestSwap(G, me, ride) : null;
-		const worth = swap ? rideValue(G, ride) - def.rating / 2 + swap.gain / 2 - swap.lost : 0;
-		if (swap && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: (worth + appeal(G, me, ride, style)) / def.weeks ** style.hurry });
+		const total = swap ? withOvertime(ride, swap.placement, 0) : 0;
+		const worth = swap ? rideValue(G, ride) - def.rating / 2 + swap.gain / 2 - swap.lost - total * DOLLAR : 0;
+		if (swap && total <= cash && worth > 0.5) options.push({ m: { move: 'install', args: [ride, swap.placement] }, score: (worth + appeal(G, me, ride, style)) / def.weeks ** style.hurry });
 	}
 	for (const r of NEW_RIDES) if (forSale(G, r.name) && r.cost <= cash && !spoilsPlan(r.name, r.cost)) consider('build', r.name, r.cost);
 	for (const s of visionStalls(me)) if (s.weeks <= weeksLeft && s.gain > 0.3) options.push({ m: s.m, score: s.gain / s.weeks ** style.hurry });
@@ -429,7 +434,7 @@ function playDecision(G: ParkState, me: PlayerState, rand: () => number, style: 
 			// A swap has to stay on the ride it replaces, and a stall takes too little room to matter.
 			if (!isRide(RIDES[ride].type) || overlappedRides(me, ride, placedCells(ride, m.args[1] as Placement)).length) return { m, score };
 			const roomy = roomySpot(me, ride);
-			return roomy ? { m: { move: m.move, args: [ride, roomy.placement] }, score: score - (roomy.lost * ROOM) / RIDES[ride].weeks ** style.hurry } : { m, score };
+			return roomy && withOvertime(ride, roomy.placement, m.move === 'build' ? RIDES[ride].cost : 0) <= cash ? { m: { move: m.move, args: [ride, roomy.placement] }, score: score - (roomy.lost * ROOM) / RIDES[ride].weeks ** style.hurry } : { m, score };
 		});
 		return checked.sort((a, b) => b.score - a.score)[0].m;
 	}
@@ -576,7 +581,6 @@ export function botDecision(G: ParkState, seat: string, rand: () => number = Mat
 	}
 	if (G.stage === 'play') {
 		if (overLimit(me)) return { move: 'returnGuests', args: [pickGuests(me, GUEST_TYPES.flatMap((t) => Array<GuestType>(me.line[t]).fill(t)), overLimit(me), false)] };
-		if (me.carry) return { move: 'finishBuild', args: [0] };
 		const m = playDecision(G, me, rand, style);
 		if (secondAction(G, seat) && !ok(m)) {
 			// It wants to do the same again, so fit in a job or wait for the next turn.

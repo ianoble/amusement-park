@@ -31,7 +31,7 @@ function outline(cells: Cell[]): string {
 /** The ride's numbers right now, bonuses included; until it opens, the ones it will start from. */
 function statsOf(r: PlacedRide): Stat[] {
 	const def = RIDES[r.ride];
-	if (def.type === 'Stall') return r.built ? [{ kind: 'cash', n: r.income }] : [];
+	if (def.type === 'Stall') return [{ kind: 'cash', n: r.income }];
 	if (def.type === 'Scenery') return def.income ? [{ kind: 'cash', n: def.income }] : [{ kind: 'rating', n: def.rating }];
 	const now = r.open ? r : def;
 	return [
@@ -41,7 +41,7 @@ function statsOf(r: PlacedRide): Stat[] {
 	];
 }
 /** Name and numbers for every ride. The numbers make way once guests take their seats for the afternoon. */
-const tags = computed(() => new Map(props.player.rides.map((r) => [r.uid, rideTag(r.ride, r.cells, r.afternoon?.length ? [] : statsOf(r), r.built && !r.open)])));
+const tags = computed(() => new Map(props.player.rides.map((r) => [r.uid, rideTag(r.ride, r.cells, r.afternoon?.length ? [] : statsOf(r), !r.open)])));
 
 const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
@@ -100,14 +100,11 @@ const markers = computed(() =>
 	})
 );
 
-const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.built ? 'under construction' : r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${RIDES[r.ride].seats ? `, ${RIDES[r.ride].seats + (props.player.extraSeat === r.uid ? 1 : 0)} seat(s)` : ''}${r.debut ? ', doubled for opening in winter' : ''}` : 'closed, no path to the gate'}`;
+const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${r.open ? `open, $${r.income} on a preview day, ${r.rating} rating${RIDES[r.ride].seats ? `, ${RIDES[r.ride].seats + (props.player.extraSeat === r.uid ? 1 : 0)} seat(s)` : ''}${r.debut ? ', doubled for opening in winter' : ''}` : 'closed, no path to the gate'}`;
 </script>
 
 <template>
 	<svg :viewBox="`-0.1 -0.1 ${COLS + (sideGate ? 0.7 : 0.2)} ${ROWS + 0.7}`" class="block w-full select-none" role="img" :aria-label="label">
-		<defs>
-			<pattern :id="`dig-${player.id}`" width="0.4" height="0.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.2" height="0.4" fill="#000" opacity="0.45" /></pattern>
-		</defs>
 		<rect v-for="[r, c] in squares" :key="`${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="r < locked ? '#1e293b' : (r + c) % 2 ? '#1f4d36' : '#23553c'" stroke="#0f2b1e" stroke-width="0.02" />
 
 		<g v-for="(l, i) in landmarks" :key="`l${i}`">
@@ -134,10 +131,9 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${!r.bu
 		</g>
 		<path v-for="(x, i) in player.pathPieces" :key="`pp${i}`" :d="outline(x.cells)" stroke="#7c5a26" stroke-width="0.07" stroke-linecap="square" fill="none" pointer-events="none"><title>{{ x.piece }}</title></path>
 
-		<g v-for="ride in player.rides" :key="ride.uid" :opacity="ride.built && !ride.open ? 0.55 : 1">
+		<g v-for="ride in player.rides" :key="ride.uid" :opacity="!ride.open ? 0.55 : 1">
 			<title>{{ rideTitle(ride) }}</title>
 			<rect v-for="[r, c] in ride.cells" :key="`${r},${c}`" :x="c" :y="r" width="1.01" height="1.01" :fill="TYPE_HEX[RIDES[ride.ride].type]" />
-			<template v-if="!ride.built"><rect v-for="[r, c] in ride.cells" :key="`d${r},${c}`" :x="c" :y="r" width="1" height="1" :fill="`url(#dig-${player.id})`" /></template>
 			<path :d="outline(ride.cells)" stroke="#0b1220" stroke-width="0.08" stroke-linecap="square" fill="none" />
 			<text v-for="line in tags.get(ride.uid)!.lines" :key="line.text" :x="tags.get(ride.uid)!.x" :y="line.y" text-anchor="middle" :font-size="tags.get(ride.uid)!.size" font-weight="700" fill="#0b1220">{{ line.text }}</text>
 			<g v-for="(strip, i) in tags.get(ride.uid)!.strips" :key="`s${i}`" :transform="`translate(${strip.x} ${strip.y})`">
