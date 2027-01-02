@@ -17,6 +17,8 @@ import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchSe
 const parkFor = (p: MatchPlayer, seats = hostedPlayers.value) => PARKS[parkColors(seats)[p.id]];
 
 const POLL_INTERVAL = 3000;
+/** Games still short of players after this long leave the open list. Their invite links keep working. */
+const OPEN_FOR = 24 * 60 * 60 * 1000;
 
 const router = useRouter();
 /** The tutorial needs a big screen and a mouse. */
@@ -210,7 +212,7 @@ async function refreshData() {
 		openGames.value = allMatches
 			.filter((m) => {
 				if (myMatchIDs.has(m.matchID)) return false;
-				if (m.gameover) return false;
+				if (m.gameover || Date.now() - m.createdAt > OPEN_FOR) return false;
 				return m.players.some((p) => !p.name);
 			})
 			.sort((a, b) => b.createdAt - a.createdAt);
