@@ -11,6 +11,7 @@ import ParkPicker from "../components/ParkPicker.vue";
 import { freeColors, parkColors } from "../components/parkColors";
 import { PARKS } from "../components/theme";
 import { useComputer } from "../composables/useComputer";
+import { useFinalScores } from "../composables/useFinalScores";
 import { useAuth, authHeaders, syncSessionToServer, deleteServerSession, fetchServerSessions } from "../composables/useAuth";
 
 const parkFor = (p: MatchPlayer, seats = hostedPlayers.value) => PARKS[parkColors(seats)[p.id]];
@@ -84,7 +85,7 @@ interface MatchPlayer {
 interface MatchInfo {
 	matchID: string;
 	players: MatchPlayer[];
-	gameover: unknown;
+	gameover?: { winners?: string[]; ranking?: string[] } | null;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -103,6 +104,7 @@ const viewMode = ref<ViewMode>("browse");
 
 const myGames = ref<MyGameInfo[]>([]);
 const openGames = ref<MatchInfo[]>([]);
+const { scores, load: loadScores } = useFinalScores();
 const loading = ref(true);
 const errorMsg = ref("");
 
@@ -203,6 +205,7 @@ async function refreshData() {
 			}
 		}
 		myGames.value = myGamesList.sort((a, b) => b.updatedAt - a.updatedAt);
+		loadScores(myGames.value.filter((g) => g.gameover).map((g) => g.matchID));
 
 		openGames.value = allMatches
 			.filter((m) => {
@@ -520,6 +523,14 @@ function matchStatus(match: MatchInfo): "waiting" | "playing" | "finished" {
 	return "waiting";
 }
 
+/** Everyone in a finished game, winner first. */
+function results(game: MatchInfo) {
+	const { ranking = [], winners = [] } = game.gameover ?? {};
+	return [...game.players]
+		.sort((a, b) => ranking.indexOf(String(a.id)) - ranking.indexOf(String(b.id)))
+		.map((p) => ({ p, won: winners.includes(String(p.id)), score: scores.value[game.matchID]?.[p.id] }));
+}
+
 // ---------------------------------------------------------------------------
 // Polling & lifecycle
 // ---------------------------------------------------------------------------
@@ -745,7 +756,15 @@ onUnmounted(stopPolling);
 										<span class="text-sm font-medium capitalize">{{ matchStatus(game) }}</span>
 										<span class="ml-auto text-xs text-slate-400">{{ seatSummary(game.players) }} players</span>
 									</div>
-									<ul class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+									<ol v-if="game.gameover" class="mt-2 space-y-1 text-sm text-slate-300">
+										<li v-for="{ p, won, score } in results(game)" :key="p.id" class="flex items-center gap-2" :class="won && 'font-semibold text-amber-200'">
+											<Mascot :animal="parkFor(p, game.players).mascot" :token="parkFor(p, game.players).hex" class="size-7 shrink-0" />
+											<span class="min-w-0 truncate">{{ p.name }}</span>
+											<span v-if="won" class="rounded-full bg-amber-300 px-2 py-0.5 text-xs font-bold text-slate-900">Winner</span>
+											<span class="ml-auto tabular-nums"><span class="sr-only">Final rating: </span>{{ score ?? '–' }}</span>
+										</li>
+									</ol>
+									<ul v-else class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
 										<li v-for="p in game.players" :key="p.id" class="flex items-center gap-1.5">
 											<template v-if="p.name"><Mascot :animal="parkFor(p, game.players).mascot" :token="parkFor(p, game.players).hex" class="size-7 shrink-0" />{{ p.name }}</template>
 											<span v-else class="size-7 rounded-full border-2 border-dashed border-slate-600" role="img" aria-label="Empty seat" />
@@ -757,7 +776,7 @@ onUnmounted(stopPolling);
 										class="flex-1 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-slate-800 transition-colors"
 										@click="router.push(`/game/${game.matchID}/${game.myPlayerID}`)"
 									>
-										Resume
+										{{ game.gameover ? 'See results' : 'Resume' }}
 									</button>
 									<button
 										v-if="matchStatus(game) === 'waiting' && game.myPlayerID === '0'"
