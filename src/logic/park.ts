@@ -42,7 +42,7 @@ export function placedCells(ride: string, p: Placement): Cell[] {
 /** Water squares this ride could be built on, if it can float. */
 export function openWater(park: Pick<PlayerState, 'rides' | 'map'>, ride: string): Set<string> {
 	if (!RIDES[ride].onWater) return new Set();
-	const water = keysOf(mapOf(park).landmarks.filter((l) => l.boosts === 'Water').flatMap((l) => l.cells));
+	const water = keysOf(mapOf(park).landmarks.filter((l) => l.boosts === 'Water' || l.water).flatMap((l) => l.cells));
 	for (const r of park.rides) for (const c of r.cells) water.delete(cellKey(...c));
 	return water;
 }

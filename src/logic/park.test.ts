@@ -250,6 +250,14 @@ describe('optional maps', () => {
 		const p = park([[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [5, 2]], [['Wave Pool', 2, 2]], 'City Block');
 		expect([p.rides[0].open, p.rides[0].income, p.rides[0].rating]).toEqual([true, 4, 4]);
 	});
+	it('the city fountain helps any open ride beside it, and still takes Bumper Boats', () => {
+		const beside = (ride: string) => park(col(4, 9, 6), [[ride, 6, 5]], 'City Block').rides[0].rating - RIDES[ride].rating;
+		expect(['Arcade', 'Drop Tower', 'Swan Boats', 'Snack Stand', 'Statue'].map(beside)).toEqual([1, 1, 1, 0, 0]);
+		expect(park([], [['Arcade', 6, 5]], 'City Block').rating).toBe(0);
+		const boats = placedCells('Bumper Boats', { row: 4, col: 4, rotation: 0, flipped: false });
+		expect(checkRide(park([], [], 'City Block'), 'Bumper Boats', boats)).toBe(true);
+		expect(park(col(4, 9, 6), [['Bumper Boats', 4, 4]], 'City Block').rides[0].rating).toBe(1);
+	});
 	it('the old fairground starts with an open ride over a hidden circle', () => {
 		const p = park([], [], 'Old Fairground');
 		startPark(p);

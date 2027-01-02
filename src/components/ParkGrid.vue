@@ -46,7 +46,7 @@ const tags = computed(() => new Map(props.player.rides.map((r) => [r.uid, rideTa
 const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string }> = {
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
 	Lake: { fill: '#2b6f9e', label: 'Lake', hint: 'Water rides beside it gain 1 rating' },
-	Fountain: { fill: '#2b6f9e', label: 'Fountain', hint: 'Water rides beside it gain 1 rating' },
+	Fountain: { fill: '#2b6f9e', label: 'Fountain', hint: 'Any ride beside it gains 1 rating' },
 	'Fountain Plaza': { fill: '#0f766e', label: 'Fountain Plaza', hint: 'Any ride beside it gains 1 rating' },
 	Building: { fill: '#475569', label: 'Building', hint: 'Rides beside it earn $1 more on a preview day' },
 	Ridge: { fill: '#6b7280', label: 'Ridge', hint: 'Thrill rides beside it gain 1 rating. Every ride completely behind it gains 1 too' },

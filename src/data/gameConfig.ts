@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 25,
+	rules: 26,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -127,6 +127,8 @@ export interface Landmark {
 	cells: [number, number][];
 	/** Rides of this type (or any ride) beside it gain 1 rating. */
 	boosts?: GuestType | 'Any';
+	/** Counts as water for Bumper Boats, even though it isn't only for Water rides. */
+	water?: boolean;
 	/** Rides beside it earn this much more on a preview day. */
 	previewCash?: number;
 }
@@ -199,14 +201,14 @@ export const MAPS: Record<MapId, ParkMap> = {
 	'City Block': {
 		text: 'City Crowds: on a preview day, each open ride earns $1 more for every building it touches.',
 		complexity: 2,
-		cash: 9,
+		cash: 12,
 		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
 		landmarks: [
 			{ name: 'Building', cells: [[2, 0], [2, 1], [3, 0], [3, 1]], previewCash: 1 },
 			{ name: 'Building', cells: [[2, 6], [2, 7], [2, 8]], previewCash: 1 },
 			{ name: 'Building', cells: [[7, 0], [7, 1], [8, 0], [8, 1]], previewCash: 1 },
 			{ name: 'Building', cells: [[6, 8], [6, 9], [7, 8], [7, 9]], previewCash: 1 },
-			{ name: 'Fountain', cells: [[5, 4], [5, 5]], boosts: 'Water' },
+			{ name: 'Fountain', cells: [[5, 4], [5, 5]], boosts: 'Any', water: true },
 			{ name: 'Restrooms', cells: [[4, 9], [5, 9]], previewCash: 1 },
 			{ name: 'Security', cells: [[9, 9]], boosts: 'Family' },
 			{ name: 'Tree', cells: [[1, 4]] },
