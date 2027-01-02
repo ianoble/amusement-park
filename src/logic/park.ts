@@ -180,7 +180,7 @@ export function refreshPark(p: PlayerState): void {
 		r.open = !!def.noPath || [...edge].some((k) => connected.has(k)) || (!!def.countsAsPath && r.cells.some((c) => connected.has(cellKey(...c))));
 		// Quirks look at any neighbour, open or not, and apply once.
 		const beside = p.rides.some((o) => o.uid !== r.uid && meetsBeside(def, RIDES[o.ride]) && [...edge].some((k) => owner.get(k) === o.uid));
-		const landmarks = marks.filter((l) => l.boosts === def.type && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
+		const landmarks = marks.filter((l) => (l.boosts === def.type || (l.boosts === 'Any' && isRide(def.type))) && besideLandmark(edge, l.cells)).length * LANDMARK_RATING;
 		const high = highGround && isRide(def.type) && r.cells.every(([row]) => row < highGround.ridge) ? highGround.rating : 0;
 		const trees = def.besideTree && marks.some((l) => l.name === 'Tree' && besideLandmark(edge, l.cells)) ? def.besideTree : 0;
 		const middle = def.middle && middleFilled(r.cells, (k) => owner.has(k) || landmarkAt(p).get(k) === 'Tree') ? def.middle : 0;

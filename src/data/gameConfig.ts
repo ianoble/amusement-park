@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 24,
+	rules: 25,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -125,8 +125,8 @@ export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 export interface Landmark {
 	name: string;
 	cells: [number, number][];
-	/** Rides of this type beside it gain 1 rating. */
-	boosts?: GuestType;
+	/** Rides of this type (or any ride) beside it gain 1 rating. */
+	boosts?: GuestType | 'Any';
 	/** Rides beside it earn this much more on a preview day. */
 	previewCash?: number;
 }
@@ -177,6 +177,7 @@ export const MAPS: Record<MapId, ParkMap> = {
 		cash: CONFIG.startingCash,
 		gates: [[[9, 3], [9, 4], [9, 5], [9, 6]]],
 		landmarks: [
+			{ name: 'Fountain Plaza', cells: [[4, 4], [4, 5], [5, 4], [5, 5]], boosts: 'Any' },
 			{ name: 'Pond', cells: [[3, 1], [3, 2], [4, 0], [4, 1], [4, 2]], boosts: 'Water' },
 			{ name: 'Rocks', cells: [[2, 7], [2, 8], [3, 8]], boosts: 'Thrill' },
 			{ name: 'Security', cells: [[8, 1]], boosts: 'Family' },

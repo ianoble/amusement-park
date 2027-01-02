@@ -47,6 +47,7 @@ const LANDMARK_LOOK: Record<string, { fill: string; label: string; hint: string 
 	Pond: { fill: '#2b6f9e', label: 'Pond', hint: 'Water rides beside it gain 1 rating' },
 	Lake: { fill: '#2b6f9e', label: 'Lake', hint: 'Water rides beside it gain 1 rating' },
 	Fountain: { fill: '#2b6f9e', label: 'Fountain', hint: 'Water rides beside it gain 1 rating' },
+	'Fountain Plaza': { fill: '#0f766e', label: 'Fountain Plaza', hint: 'Any ride beside it gains 1 rating' },
 	Building: { fill: '#475569', label: 'Building', hint: 'Rides beside it earn $1 more on a preview day' },
 	Ridge: { fill: '#6b7280', label: 'Ridge', hint: 'Thrill rides beside it gain 1 rating. Every ride completely behind it gains 1 too' },
 	Rocks: { fill: '#6b7280', label: 'Rocks', hint: 'Thrill rides beside them gain 1 rating' },
@@ -110,7 +111,12 @@ const rideTitle = (r: PlacedRide) => `${r.ride} (${RIDES[r.ride].type}): ${r.ope
 		<g v-for="(l, i) in landmarks" :key="`l${i}`">
 			<title>{{ l.label }}: {{ l.hint }}</title>
 			<rect v-for="[r, c] in l.cells" :key="`${r},${c}`" :x="c" :y="r" width="1.01" height="1.01" :fill="l.fill" />
-			<text :x="l.spot.x" :y="l.spot.y + 0.09" text-anchor="middle" :font-size="Math.min(0.34, (l.spot.len * 0.9) / (l.label.length * 0.56))" font-weight="700" :fill="l.name === 'Restrooms' ? '#0f172a' : '#f8fafc'">{{ l.label }}</text>
+			<text :x="l.spot.x" :y="l.name === 'Fountain Plaza' ? l.cells[0][0] + 0.5 : l.spot.y + 0.09" text-anchor="middle" :font-size="Math.min(0.34, (l.spot.len * 0.9) / (l.label.length * 0.56))" font-weight="700" :fill="l.name === 'Restrooms' ? '#0f172a' : '#f8fafc'">{{ l.label }}</text>
+			<g v-if="l.name === 'Fountain Plaza'" :transform="`translate(${l.cells[0][1] + 1} ${l.cells[0][0] + 1.25})`" pointer-events="none">
+				<circle r="0.52" fill="#38bdf8" stroke="#e2e8f0" stroke-width="0.1" />
+				<circle r="0.17" fill="#e0f2fe" />
+				<path d="M0 -0.05Q-0.3 -0.42 -0.33 0.08M0 -0.05Q0.3 -0.42 0.33 0.08" fill="none" stroke="#e0f2fe" stroke-width="0.07" stroke-linecap="round" />
+			</g>
 		</g>
 		<g v-for="c in circles" :key="`c${c.cell}`" :opacity="c.used ? 0.25 : 1">
 			<title>{{ c.used ? 'Bonus already gained' : `Bonus: ${circleHint(c)}, when a ride, stall or scenery covers it` }}</title>

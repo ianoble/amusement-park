@@ -40,29 +40,30 @@ function lastWeeks(G: ParkState) {
 	const straight = pieceCells('Straight', { row: 6, col: 4, rotation: 1, flipped: false });
 	you.circles = ['2,0', '2,4', '0,4', '1,6', '9,9'];
 	you.circleRating = 2;
+	rival.circles = ['1,6'];
 	fill(
 		you,
-		[...straight, [8, 5], [8, 6], [8, 7], [7, 7], [7, 8], [7, 9], [6, 9], [5, 9], [6, 3], [5, 3], [4, 3], [3, 3], [3, 4], [3, 5], [3, 6], [2, 6]],
+		[...straight, [6, 3], [5, 3], [4, 3], [3, 3], [3, 4], [3, 5], [3, 6], [2, 6], [4, 6]],
 		[
 			['Teacups', 6, 1, 0, 'painted'],
-			['Gardens', 4, 4],
+			['Gardens', 8, 5],
 			['Antique Carousel', 6, 5],
 			['Drop Tower', 4, 7],
 			['Log Flume', 2, 0],
 			['Kiddie Coaster', 0, 4],
 			['Snack Stand', 3, 7],
-			['Flower Bed', 9, 7],
+			['Flower Bed', 7, 9, 1],
 		],
 	);
 	fill(
 		rival,
-		[[8, 3], [9, 3], [9, 4], [9, 5], [7, 2], [8, 2], [7, 1], [6, 1], [5, 1], [9, 6], [9, 7], [9, 8], [9, 9], [8, 9], [7, 9], [6, 9], [5, 9], [5, 8], [5, 7], [5, 6], [5, 5], [5, 4]],
+		[[8, 3], [9, 3], [9, 4], [9, 5], [7, 2], [8, 2], [7, 1], [6, 1], [5, 1], [9, 6], [9, 7], [9, 8], [9, 9], [8, 9], [7, 9], [6, 9], [5, 9], [5, 8], [5, 7], [5, 6], [4, 6], [3, 6], [2, 6]],
 		[
 			['Kiddie Coaster', 7, 3, 0, 'painted'],
 			['Teacups', 5, 2, 0, 'painted'],
 			['Swan Boats', 5, 0, 1, 'painted'],
-			['Drop Tower', 3, 6, 0, 'new'],
-			['Pirate Ship', 3, 3, 0, 'painted'],
+			['Drop Tower', 0, 6, 0, 'new'],
+			['Pirate Ship', 2, 3, 0, 'painted'],
 			['Observation Tower', 4, 8, 0, 'new'],
 			['Snack Stand', 6, 6],
 		],

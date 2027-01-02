@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { USED_RIDES } from '../data/gameConfig';
+import { RIDES, USED_RIDES } from '../data/gameConfig';
 import { MAPS, type MapId } from '../data/gameConfig';
 import { checkCells, checkPath, checkRide, ferryRuns, startPark, placedCells, blockWarnings, checkDemolish, newCircles, openRides, pathsNeeded, previewPark, refreshPark, shapeCells } from './park';
 import { park } from './testUtils';
@@ -39,7 +39,7 @@ describe('opening rides', () => {
 		expect(park([[9, 4]], [['Teacups', 7, 5]]).rides[0].open).toBe(false);
 	});
 	it('Mini Golf needs no path', () => {
-		expect(park([], [['Mini Golf', 2, 0]]).rating).toBe(1);
+		expect(park([], [['Mini Golf', 5, 6]]).rating).toBe(1 + 1);
 	});
 	it('Monorail carries the connection to other rides', () => {
 		const p = park([[9, 4]], [['Monorail', 8, 1], ['Teacups', 6, 1]]);
@@ -78,7 +78,7 @@ describe('the newer used rides', () => {
 		expect(checkRide(p, 'Gardens', placedCells('Gardens', at))).toMatch(/pond/);
 		expect(checkRide(p, 'Bumper Boats', placedCells('Bumper Boats', { ...at, row: 2, col: 6 }))).toMatch(/rocks/);
 		// Beside the water it covers, and the pond still helps its neighbours.
-		expect(park([[9, 4], [8, 4], [7, 4], [6, 4], [5, 4], [4, 4]], [['Bumper Boats', 3, 1]]).rating).toBe(1);
+		expect(park([[9, 3], [8, 3], [7, 3], [6, 3], [5, 3]], [['Bumper Boats', 3, 1]]).rating).toBe(1 + 1); // And beside the plaza.
 	});
 	it('boats on the lake leave the ferry running', () => {
 		const west: Cell[] = [[9, 3], [8, 3], [7, 3], [7, 2], [6, 2], [6, 1], [5, 1]];
@@ -89,17 +89,17 @@ describe('the newer used rides', () => {
 	it('Swan Boats like Charm, and the Ghost Train another used ride', () => {
 		expect(park(paths, [['Swan Boats', 8, 5], ['Gardens', 6, 5]]).rides[0].rating).toBe(2);
 		expect(park(paths, [['Swan Boats', 8, 5], ['Teacups', 6, 5]]).rides[0].rating).toBe(1);
-		expect(park(paths, [['Ghost Train', 6, 5], ['Swing Ride', 3, 5]]).rides[0].rating).toBe(2);
-		expect(park(paths, [['Ghost Train', 6, 5], ['Teacups', 4, 5]]).rides[0].rating).toBe(1);
-		expect(['Old Helter Skelter', 'Helter Skelter'].map((r) => park(paths, [['Ghost Train', 6, 5], [r, 4, 5]]).rides[0].rating)).toEqual([1, 2]);
+		expect(park(paths, [['Ghost Train', 7, 5], ['Swing Ride', 5, 6]]).rides[0].rating).toBe(2);
+		expect(park(paths, [['Ghost Train', 7, 5], ['Teacups', 6, 5]]).rides[0].rating).toBe(1);
+		expect(['Old Helter Skelter', 'Helter Skelter'].map((r) => park(paths, [['Ghost Train', 8, 5], [r, 6, 5]]).rides[0].rating)).toEqual([1, 2]);
 	});
 	it('the Treehouse likes trees', () => {
 		expect(park([[9, 4], [9, 5], [9, 6]], [['Treehouse', 8, 7, 3]]).rides[0].rating).toBe(5);
-		expect(park(paths, [['Treehouse', 5, 5]]).rides[0].rating).toBe(4);
+		expect(park(paths, [['Treehouse', 7, 5]]).rides[0].rating).toBe(4);
 	});
 	it('the Miniature Railway wants something in its middle', () => {
-		const ring = (extra: [string, number, number][]) => park(paths, [['Miniature Railway', 3, 5], ...extra]).rides[0].rating;
-		expect([ring([]), ring([['Snack Stand', 4, 6]]), ring([['Snack Stand', 6, 5]])]).toEqual([1, 3, 1]);
+		const ring = (extra: [string, number, number][]) => park(paths, [['Miniature Railway', 7, 5], ...extra]).rides[0].rating;
+		expect([ring([]), ring([['Snack Stand', 8, 6]]), ring([['Snack Stand', 6, 5]])]).toEqual([1, 3, 1]);
 		// Around the tree at the front right, reached along the front row.
 		expect(checkRide(park([], []), 'Miniature Railway', placedCells('Miniature Railway', { row: 7, col: 7, rotation: 0, flipped: false }))).toBe(true);
 		const tree = park([[9, 4], [9, 5], [9, 6]], [['Miniature Railway', 7, 7]]).rides[0];
@@ -126,14 +126,25 @@ describe('the land', () => {
 		expect(checkCells(p, [[9, 3], [9, 4], [9, 5]])).toBe(true);
 	});
 	it('boosts the right rides once, only while open', () => {
-		// Log Flume along the bottom of the pond, reached by a path.
-		const path: Cell[] = [...col(5, 9, 5)];
-		expect(park(path, [['Log Flume', 5, 0]]).rating).toBe(3 + 1);
-		expect(park([], [['Log Flume', 5, 0]]).rating).toBe(0);
-		expect(park(path, [['Kiddie Coaster', 5, 1]]).rating).toBe(2);
+		// Swan Boats along the bottom of the pond, reached by a path.
+		const path: Cell[] = [[9, 3], ...col(2, 9, 6)];
+		expect(park(path, [['Swan Boats', 5, 0]]).rating).toBe(1 + 1);
+		expect(park([], [['Swan Boats', 5, 0]]).rating).toBe(0);
+		expect(park(path, [['Drop Tower', 5, 0]]).rating).toBe(2);
 		expect(park([[9, 3], [9, 2]], [['Teacups', 9, 0]]).rides).toHaveLength(1);
 		expect(park(col(3, 9, 7), [['Teacups', 6, 1]]).rating).toBe(1 + 1);
 		expect(park(col(6, 9, 3), [['Swing Ride', 3, 7]]).rides[0].rating).toBe(2 + 1);
+	});
+	it('the plaza helps any open ride beside it, but not stalls or scenery', () => {
+		const beside = (ride: string, row = 6, c = 5) => park(col(4, 9, 6), [[ride, row, c]]).rides[0].rating - RIDES[ride].rating;
+		expect(['Arcade', 'Drop Tower', 'Swan Boats', 'Antique Carousel'].map((r) => beside(r))).toEqual([1, 1, 1, 1]);
+		expect(['Snack Stand', 'Statue'].map((r) => beside(r))).toEqual([0, 0]);
+		// Meeting at a corner, a row away, or closed.
+		expect([beside('Arcade', 7)]).toEqual([0]);
+		expect(park([], [['Arcade', 6, 5]]).rating).toBe(0);
+		// It isn't water.
+		const p = park([], []);
+		expect(checkRide(p, 'Bumper Boats', placedCells('Bumper Boats', { row: 4, col: 4, rotation: 0, flipped: false }))).toMatch(/fountain plaza/);
 	});
 	it('restrooms add $1 to preview income', () => {
 		const p = park(col(6, 9, 4), [['Arcade', 4, 7], ['Arcade', 8, 4]]);

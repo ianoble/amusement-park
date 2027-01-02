@@ -85,7 +85,7 @@ const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
 	'Open right away!': (G, say) => {
 		const ride = me(G).rides.find((r) => r.ride === 'Antique Carousel')!;
 		expect(ride).toMatchObject({ open: true, income: 2 });
-		expect(say).toContain('gives 6 rating: 5, plus 1 beside');
+		expect(say).toContain('gives 7 rating: 5, plus 1 beside the Gardens and 1 beside the Fountain Plaza');
 	},
 	"It's almost time!": (G, _, game) => {
 		expect(game.actor()).toBe(YOU);
@@ -116,7 +116,7 @@ const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
 		expect([YOU, RIVAL].every((s) => qualifiedShows(G, s).includes('Character Parade'))).toBe(true);
 		expect(me(G).cash).toBeGreaterThan(rival(G).cash!);
 	},
-	"You're ready to open your own park!": (_, say) => expect(say).toContain('You won, 83 to 69'),
+	"You're ready to open your own park!": (_, say) => expect(say).toContain('You won, 84 to 71'),
 };
 
 describe.each([CHAPTER_1, CHAPTER_2, CHAPTER_3])('$name', (chapter) => {
