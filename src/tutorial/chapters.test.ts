@@ -59,7 +59,10 @@ const FACTS: Record<string, (G: ParkState, say: string, game: Game) => void> = {
 		expect(say).toContain('earn $3: $2 from the Teacups, plus $1 because a Family guest');
 		expect(previewDay(me(G)).rides).toMatchObject([{ ride: 'Teacups', guests: ['Family'], paid: 3 }]);
 	},
-	'Rest to the end': (G) => expect([me(G).week, rival(G).week]).toEqual([12, 13]),
+	'Rest to the end': (G, say) => {
+		expect([me(G).week, rival(G).week]).toEqual([12, 13]);
+		expect(say).toContain('costs $2 Overtime for each week past the line');
+	},
 	"It's preview day!": (_, say) => expect(say).toContain('earned $4: $3 from the Teacups and $1 from the Gardens.'),
 	'The auction': (G, _, game) => {
 		expect(game.actor()).toBe(RIVAL);

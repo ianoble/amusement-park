@@ -45,7 +45,7 @@ export const CHAPTER_2: Chapter = {
 		{ title: 'Spring is nearly over', text: "You've been busy! Since last time you built the Gardens, which give a lot of rating, and brought in more guests.", target: guide('park') },
 		{
 			title: 'Rest to the end',
-			text: `Moonhop Park is already on week ${CONFIG.quarterLength}. You have 1 week left, so rest. You earn $${CONFIG.restCash} for each week you skip.`,
+			text: `Moonhop Park is already on week ${CONFIG.quarterLength}. Nothing can run past the end of a season: a longer build costs $${CONFIG.overtimeCost} Overtime for each week past the line. You have 1 week left, so rest. You earn $${CONFIG.restCash} for each week you skip.`,
 			target: guide('rest'),
 			act: true,
 			play: [YOU, 'rest'],
