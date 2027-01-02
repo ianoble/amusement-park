@@ -14,7 +14,7 @@ export type Guests = Record<GuestType, number>;
 
 export const CONFIG = {
 	/** The last rulebook draft that changed how the game plays. Matches started under other rules can't be continued. */
-	rules: 23,
+	rules: 24,
 
 	/** On the standard map. */
 	startingCash: 12,
@@ -28,8 +28,6 @@ export const CONFIG = {
 	unlockRowCost: 6,
 	unlockRowWeeks: 1,
 
-	/** Shaped path pieces to choose from. */
-	piecesShown: 3,
 	/** Loose squares laid instead of a piece. */
 	loosePerAction: 2,
 	pathWeeks: 1,
@@ -107,12 +105,13 @@ export interface PathPiece {
 	name: string;
 	/** X is a path square, . is empty. */
 	shape: string[];
+	/** In the printed game. Players can always take any shape, so this is only enough that a stack shouldn't run out. */
 	copies: number;
 }
 
 export const PATH_PIECES: PathPiece[] = [
-	{ name: 'Straight', shape: ['XXXX'], copies: 4 },
-	{ name: 'Bend', shape: ['XXX', 'X..'], copies: 8 },
+	{ name: 'Straight', shape: ['XXXX'], copies: 10 },
+	{ name: 'Bend', shape: ['XXX', 'X..'], copies: 12 },
 	{ name: 'Step', shape: ['XX.', '.XX'], copies: 6 },
 	{ name: 'Tee', shape: ['XXX', '.X.'], copies: 6 },
 ];

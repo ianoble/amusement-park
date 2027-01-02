@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue';
 import { loadSession, useGame, useTurnNotifications } from '@engine/client';
-import { CONFIG, isRide, LATE_SEASON, NEW_RIDES, OLD_RIDE, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
+import { CONFIG, isRide, LATE_SEASON, NEW_RIDES, OLD_RIDE, PATH_PIECES, RIDES, SCENERY, SEASONS, STALLS, VISIONS } from '../data/gameConfig';
 import { actors, buildWeeks, checkMove, gameDef, gatesOpen, isCurrentRules, isWinter, mapPicker, onSale, overLimit, overtimeWeeks, quarterLine, ranking, season, secondAction } from '../logic/game';
 import { styleOf } from '../logic/bot';
 import { countGuests, listGuests, openSeats, previewDay, rehearsalRating } from '../logic/guests';
@@ -416,10 +416,10 @@ onUnmounted(() => {
 						<div v-if="myTurn" class="grid grid-cols-3 gap-2" :class="on('park')">
 							<div class="col-span-3 rounded-lg border border-slate-600 px-3 py-2 text-sm">
 								<strong class="mr-2 lg:block">Lay paths</strong>
-								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take 1 piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares</span></span>
-								<div class="mt-1 grid grid-cols-4 gap-2">
-									<button v-for="(x, i) in G.pathShop" :key="i" type="button" :data-guide="`piece-${x}`" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
-									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 p-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'path' })">Loose squares</button>
+								<span class="text-xs text-slate-400">{{ CONFIG.pathWeeks }} wk<span class="max-lg:hidden">. Take any piece, or lay 1 or {{ CONFIG.loosePerAction }} loose squares</span></span>
+								<div class="mt-1 grid grid-cols-5 gap-1.5">
+									<button v-for="{ name: x } in PATH_PIECES" :key="x" type="button" :data-guide="`piece-${x}`" class="flex min-h-16 flex-col items-center justify-between gap-1 rounded-lg border border-slate-600 px-1 py-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'piece' && mode.piece === x && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'piece', piece: x })"><RideShape :ride="x" :cell="11" />{{ x }}</button>
+									<button type="button" class="flex min-h-16 flex-col items-center justify-end rounded-lg border border-slate-600 px-1 py-2 text-xs hover:border-white disabled:opacity-40" :class="mode?.kind === 'path' && 'ring-2 ring-amber-300'" :disabled="used('layPaths')" @click="start({ kind: 'path' })">Loose squares</button>
 								</div>
 							</div>
 							<button type="button" class="btn-quiet text-left" :disabled="checkMove(G, playerID, 'unlockRow', []) !== true" @click="move('unlockRow')">

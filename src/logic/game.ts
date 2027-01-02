@@ -156,7 +156,7 @@ export function checkMove(G: ParkState, seat: string, name: string, args: unknow
 			return placement(String(args[0]), args[1], 0);
 		case 'layPiece': {
 			const [piece, pl] = args;
-			if (!G.pathShop.includes(String(piece))) return 'That path piece is not face up';
+			if (!PATH_PIECES.some((x) => x.name === piece)) return 'There is no such path piece';
 			if (!isPlacement(pl)) return 'Choose where it goes';
 			const cells = pieceCells(String(piece), pl);
 			const fits = checkPath(me, cells);
@@ -686,20 +686,6 @@ function placeRide(c: MoveCtx, name: string, placement: Placement): number {
 	return overtime;
 }
 
-/**
- * Three matching pieces are no choice: they go under the pile for three new ones, as long as the pile holds another kind.
- * Late in the game the pile can be nothing but matching threes, so stop after going through it once.
- */
-function refreshPathShop(G: ParkState) {
-	for (let tries = Math.ceil(G.pathPile.length / CONFIG.piecesShown) + 1; tries > 0; tries--) {
-		const kind = G.pathShop[0];
-		if (G.pathShop.length < CONFIG.piecesShown || G.pathShop.some((x) => x !== kind) || G.pathPile.every((x) => x === kind)) return;
-		G.pathPile.unshift(...G.pathShop);
-		G.pathShop = G.pathPile.splice(-CONFIG.piecesShown).reverse();
-		log(G, null, `All three path pieces were a ${kind}, so three new ones came up.`);
-	}
-}
-
 function layPath({ G, playerID }: MoveCtx, cells: Cell[], text: string) {
 	const p = G.players[playerID];
 	const wasOpen = new Set(p.rides.filter((r) => r.open).map((r) => r.uid));
@@ -760,13 +746,9 @@ const MOVES: Record<string, (c: MoveCtx, ...args: never[]) => void> = {
 	layPiece(c, piece: string, placement: Placement) {
 		const { G } = c;
 		const cells = pieceCells(piece, placement);
-		const next = G.pathPile.pop();
-		// The new piece takes the old one's place, so the others don't move.
-		G.pathShop.splice(G.pathShop.indexOf(piece), 1, ...(next ? [next] : []));
 		G.players[c.playerID].pathPieces.push({ piece, cells });
 		layPath(c, cells, `laid a ${piece} path piece`);
-		refreshPathShop(G);
-		record(G, 'layPiece', c.playerID, { piece, cells, shop: [...G.pathShop] });
+		record(G, 'layPiece', c.playerID, { piece, cells });
 		afterAction(c, 'layPiece');
 	},
 	demolish(c, cells: Cell[]) {
@@ -1041,8 +1023,6 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 		dealer: numPlayers <= CONFIG.dealerUpTo,
 		quarter: 1,
 		supply: Object.fromEntries(NEW_RIDES.map((r) => [r.name, r.copies + CONFIG.extraRideCopies[numPlayers]])),
-		pathShop: [],
-		pathPile: [],
 		lots: [],
 		usedDeck: random.Shuffle(USED_RIDES.map((r) => r.name)),
 		dealerDeck: [],
@@ -1067,9 +1047,6 @@ export function createInitialState(random: Random, numPlayers = CONFIG.minPlayer
 	log(G, null, `Grand Opening shows: ${G.shows.join(', ')}.`);
 	revealLots(G, random);
 	dealSeasonJobs(G, random);
-	G.pathPile = random.Shuffle(PATH_PIECES.flatMap((p) => Array<string>(p.copies).fill(p.name)));
-	G.pathShop = G.pathPile.splice(-CONFIG.piecesShown);
-	refreshPathShop(G);
 	log(G, firstPlayer, 'goes first');
 	record(G, 'setup', null, { players: numPlayers, dealer: G.dealer, firstPlayer, shows: G.shows, lots: G.lots.map((l) => ({ ...l })), config: structuredClone(CONFIG) });
 	return G;
@@ -1111,7 +1088,6 @@ export function stripSecrets(G: ParkState, viewer: string | null): BaseGameState
 		...G,
 		players: Object.fromEntries(Object.values(G.players).map((p) => [p.id, p.id === viewer ? p : { ...p, cash: gatesOpen(G) ? p.cash : null, visionsDealt: [], vision: null, visionMet: undefined }])),
 		usedDeck: [],
-		pathPile: [],
 		dealerDeck: [],
 		jobDeck: [],
 		headlinerDeck: [],

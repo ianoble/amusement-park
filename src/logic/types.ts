@@ -176,10 +176,6 @@ export interface ParkState extends BaseGameState {
 	quarter: number;
 	/** New rides left to build. */
 	supply: Record<string, number>;
-	/** Path pieces face up, by name. */
-	pathShop: string[];
-	/** Path pieces face down, next one last. Secret: empty for clients. */
-	pathPile: string[];
 	/** Lots of the next (or current) auction. */
 	lots: Lot[];
 	/** Used rides not revealed yet. Secret: empty for clients. */

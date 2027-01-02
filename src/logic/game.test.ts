@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Client } from 'boardgame.io/client';
 import { Local } from 'boardgame.io/multiplayer';
 import { prepareGame } from '@engine/prepare';
+import { PATH_PIECES } from '../data/gameConfig';
 import { actors, checkMove, gameDef, ranking, stripSecrets, winners } from './game';
 import { countGuests, noGuests, previewDay } from './guests';
 import { placedCells, refreshPark } from './park';
@@ -121,7 +122,7 @@ describe('one or two actions', () => {
 		expect(actors(g.G())).toEqual([a]);
 		expect(g.act(b, 'rest')).toBe(false);
 		expect(checkMove(g.G(), a, 'layPaths', [[[8, 4]]])).toMatch(/Already done/);
-		expect(checkMove(g.G(), a, 'layPiece', [g.G().pathShop[0], at(5, 4)])).toMatch(/Already done/);
+		expect(checkMove(g.G(), a, 'layPiece', ['Bend', at(5, 4)])).toMatch(/Already done/);
 		g.must(a, 'build', 'Teacups', at(7, 5));
 		expect([g.p(a).week, g.cur(), g.G().acted]).toEqual([3, b, null]);
 	});
@@ -263,68 +264,42 @@ describe('actions', () => {
 		g.tweak((G) => (G.players[a].cash = 50));
 		expect(g.act(a, 'unlockRow')).toBe(false);
 	});
-	it('path pieces come from 3 face up and are replaced', () => {
+	it('every path piece is always there to take', () => {
 		const g = newGame();
 		const a = g.cur();
-		expect([g.G().pathShop.length, g.G().pathPile.length]).toEqual([3, 21]);
-		expect((stripSecrets(g.G(), a) as ParkState).pathPile).toEqual([]);
-		g.tweak((G) => {
-			G.pathShop = ['Bend', 'Tee', 'Bend'];
-			G.pathPile = ['Step', 'Straight'];
-		});
 		const lay = (piece: string, row: number, col: number, rotation = 0) => checkMove(g.G(), a, 'layPiece', [piece, at(row, col, rotation)]);
-		expect(lay('Step', 8, 3)).toMatch(/face up/);
+		expect(lay('Loop', 8, 3)).toMatch(/no such/);
 		expect(checkMove(g.G(), a, 'layPiece', ['Bend'])).toMatch(/where/);
 		expect(lay('Tee', 9, 8)).toMatch(/fit/);
 		expect(lay('Tee', 7, 0)).toMatch(/security/);
 		g.must(a, 'layPiece', 'Tee', at(8, 3));
 		expect(g.p(a).paths.map(String).sort()).toEqual(['8,3', '8,4', '8,5', '9,4']);
-		expect([g.G().pathShop, g.G().pathPile, g.p(a).week]).toEqual([['Bend', 'Straight', 'Bend'], ['Step'], 1]);
-	});
-	it('three matching path pieces go under the pile for three new ones', () => {
-		const g = newGame();
-		const a = g.cur();
-		const after = (pile: string[]) => {
-			g.tweak((G) => {
-				Object.assign(G.players[a], { paths: [], pathPieces: [], week: 0 });
-				G.players[g.other(a)].week = 12;
-				G.pathShop = ['Bend', 'Tee', 'Bend'];
-				G.pathPile = pile;
-			});
-			g.must(a, 'layPiece', 'Tee', at(8, 3));
-			return [g.G().pathShop, g.G().pathPile];
-		};
-		expect(after(['Step', 'Straight', 'Tee', 'Step', 'Bend'])).toEqual([['Step', 'Tee', 'Straight'], ['Bend', 'Bend', 'Bend', 'Step']]);
-		// Three more of the same come up, so it happens again.
-		expect(after(['Tee', 'Bend', 'Bend', 'Bend', 'Bend'])).toEqual([['Tee', 'Bend', 'Bend'], ['Bend', 'Bend', 'Bend', 'Bend']]);
-		// A different matching three doesn't count as a choice either.
-		expect(after(['Tee', 'Step', 'Step', 'Step', 'Bend'])).toEqual([['Tee', 'Bend', 'Bend'], ['Step', 'Step', 'Step', 'Bend']]);
-		// Only matching threes are left, so it stops after one pass.
-		expect(new Set(after(['Step', 'Step', 'Step', 'Bend'])[0]).size).toBe(1);
-		// Four left over always mix in the end.
-		expect(new Set(after(['Bend', 'Step', 'Step', 'Step', 'Bend'])[0]).size).toBe(2);
-		// Nothing else is left to turn up.
-		expect(after(['Bend', 'Bend'])).toEqual([['Bend', 'Bend', 'Bend'], ['Bend']]);
+		expect(g.p(a).week).toBe(1);
+		// As many of one shape as you like, whatever anyone else took.
+		for (const { name, copies } of PATH_PIECES)
+			for (let i = 0; i <= copies; i++) {
+				g.tweak((G) => {
+					Object.assign(G.players[a], { paths: [], pathPieces: [], week: 0 });
+					G.players[g.other(a)].week = 12;
+				});
+				g.must(a, 'layPiece', name, at(8, 3));
+			}
 	});
 	it('a path can run as far as you like in a straight line', () => {
 		const g = newGame();
 		const a = g.cur();
 		g.tweak((G) => {
 			G.players[a].paths = [[9, 4], [8, 4], [7, 4], [9, 5], [9, 7]];
-			G.pathShop = ['Straight'];
-			G.pathPile = [];
 		});
 		expect(checkMove(g.G(), a, 'layPaths', [[[9, 6], [9, 3]]])).toBe(true);
 		g.must(a, 'layPiece', 'Straight', at(3, 4, 1));
 		expect(g.p(a).paths).toHaveLength(9);
-		expect(g.G().pathShop).toEqual([]);
 	});
 	it('demolishes a path piece whole', () => {
 		const g = newGame();
 		const a = g.cur();
 		g.tweak((G) => {
 			G.players[g.other(a)].week = 12;
-			G.pathShop[0] = 'Straight';
 		});
 		g.must(a, 'layPiece', 'Straight', at(9, 3));
 		g.must(a, 'layPaths', [[8, 4]]);

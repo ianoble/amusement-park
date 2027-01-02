@@ -1,8 +1,8 @@
 /** A simple opponent for solo testing. Sees only what a real player in its seat would. */
-import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
+import { CONFIG, isRide, GUEST_TYPES, HEADLINER, HEADLINERS, MAPS, NEW_RIDES, PATH_PIECES, RIDES, SCENERY, SEASON_JOB, SEASON_JOBS, SHOWS, STALLS, VISIONS, ratingOf, type GuestType, type HeadlinerId, type MapId } from '../data/gameConfig';
 import { actionOf, actors, checkMove, isWinter, jobCash, mapOwner, mapPicker, overtimeWeeks, onSale, overLimit, qualifiedShows, secondAction, wanderTargets } from './game';
 import { countGuests, openSeats, rehearsalRating, ridesWithSeats, seatsOn, suggestSeating } from './guests';
-import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathPiece, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
+import { cellKey, checkPath, checkRide, connectedPaths, ferryRuns, isGate, lockedRows, mapOf, neighbours, newCircles, occupied, openWater, overlappedRides, pathsNeeded, placedCells, previewPark, shapeCells, wornRide } from './park';
 import { edgesReached, visionOf, visionProgress, visionShare } from './visions';
 import type { Cell, ParkState, Placement, PlayerState } from './types';
 
@@ -323,7 +323,7 @@ interface PathPlan extends BotMove {
 	/** Gets nearer to a dock or the other gate. */
 	closer: boolean;
 }
-/** Every way to extend the path with a face-up piece or loose squares, best first: the most new ground within 2 squares, a little for going further back, and not over bonus circles. */
+/** Every way to extend the path with a piece or loose squares, best first: the most new ground within 2 squares, a little for going further back, and not over bonus circles. */
 function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[] {
 	const taken = occupied(p);
 	const connected = connectedPaths(p);
@@ -335,7 +335,7 @@ function pathPlans(G: ParkState, p: PlayerState, rand: () => number): PathPlan[]
 	};
 	const served = near(p.paths.filter((c) => connected.has(cellKey(...c))));
 	const shapes = [
-		...[...new Set(G.pathShop)].flatMap((name) => orientations(pathPiece(name)!.shape).map((o) => ({ name, ...o }))),
+		...PATH_PIECES.flatMap(({ name, shape }) => orientations(shape).map((o) => ({ name, ...o }))),
 		...['XX', 'X'].flatMap((shape) => orientations([shape]).map((o) => ({ name: null, ...o }))),
 	];
 	// Head for a dock, or for the gate that isn't joined up yet.

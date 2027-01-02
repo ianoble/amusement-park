@@ -49,11 +49,6 @@ function stack(G: ParkState) {
 	const nextGuests = pull<GuestType>(guestPile, ['Water', 'Charm']);
 	G.bag = [...guestPile, ...nextGuests];
 
-	const pieces = [...G.pathPile, ...G.pathShop];
-	G.pathShop = pull(pieces, ['Straight', 'Bend', 'Tee']);
-	const nextPiece = pull(pieces, ['Step']);
-	G.pathPile = [...pieces, ...nextPiece];
-
 	const jobs = [...G.jobDeck, ...G.seasonJobs];
 	G.seasonJobs = pull(jobs, ['trip', 'paint', 'radio'] as SeasonJobId[]);
 	const nextJobs = pull(jobs, ['balloons', 'clean'] as SeasonJobId[]);
